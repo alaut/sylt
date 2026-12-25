@@ -204,6 +204,17 @@ def test_beam_radius_without_dispersion(make_tracker):
     assert_allclose(tracker.a().ravel(), 2 * np.sqrt(17 * 1e-6), rtol=1e-12)
 
 
+@pytest.mark.parametrize("sig_eps", [np.nan, 0.0, -1e-6])
+def test_space_charge_requires_emittance(make_tracker, sig_eps):
+    """With N > 0, Tracker rejects an rms emittance that is not positive and finite.
+
+    Without space charge (N = 0) the emittance is unused and any value passes.
+    """
+    with pytest.raises(ValueError, match="sig_eps"):
+        make_tracker(N=1e12, sig_eps=sig_eps)
+    make_tracker(N=0, sig_eps=sig_eps)
+
+
 def test_frozen_moments(make_tracker):
     """FROZEN_MEAN and FROZEN_WIDTH hold the moments; otherwise update() sets them."""
     tracker = make_tracker(sig_tau=30e-9, sig_w=5e6)

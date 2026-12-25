@@ -166,6 +166,13 @@ class Tracker:
 
         self.tau_hat = self.T / self.ring.h / 2
 
+        sig_eps = self.bunch.sig_eps
+        if self.bunch.N > 0 and not (np.isfinite(sig_eps) and sig_eps > 0):
+            raise ValueError(
+                f"space charge (N > 0) requires a positive, finite Bunch.sig_eps; "
+                f"got sig_eps = {sig_eps}"
+            )
+
         if self.bunch.eps is None:
             self.populate_emittance()
 
