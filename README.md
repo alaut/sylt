@@ -48,11 +48,14 @@ with $\epsilon_{rms}$ the rms emittance and $\sigma_\delta$ the rms momentum spr
 
 ## Installation
 
-sylt requires Python 3.12 or later, NumPy, SciPy and Matplotlib.
+sylt requires Python 3.12 or later, NumPy, SciPy, Matplotlib and PyTorch. Without an explicit device, the tracker uses NumPy below `sylt.device.TORCH_MIN_PARTICLES` macroparticles, CUDA from `sylt.device.GPU_MIN_PARTICLES` when present, and torch on the CPU otherwise. Install torch first, from the CUDA 12.6 index for a GPU or from the CPU index otherwise:
 
 ```bash
+pip install "torch>=2.7,<2.15" --index-url https://download.pytorch.org/whl/cu126
 pip install "sylt @ git+https://github.com/alaut/sylt"
 ```
+
+The CPU index is `https://download.pytorch.org/whl/cpu`. `Tracker(bunch, ring, device="cpu")` fixes the device.
 
 The optional extra `md` adds pandas for `sylt.md.load_md_data`. A development install from a clone adds pytest and ruff:
 
@@ -82,9 +85,7 @@ bunch = Bunch(
 )
 tracker = Tracker(bunch, ring)
 
-for _ in range(1_000):
-    tracker.track()
-
+tracker.track(turns=1_000)
 tracker.clean()
 fig, axes = tracker.show()
 fig.savefig("phase_space.png")
@@ -105,10 +106,12 @@ The environment variable `SYLT_NUM_TURNS` overrides the number of tracked turns.
 ## Tests
 
 ```bash
-pytest
+pytest -m "not slow and not gpu"
 ruff check .
 ruff format --check .
 ```
+
+The marker `slow` selects the full-length validation runs and `gpu` the comparison of the CUDA and CPU trackers; tests marked `gpu` skip without CUDA. `python benchmarks/turn.py --device cuda` times one turn.
 
 ## References
 

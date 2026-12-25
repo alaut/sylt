@@ -1,12 +1,15 @@
 import logging
+import math
 import warnings
 from dataclasses import InitVar, dataclass, replace
 from typing import ClassVar
 
 import numpy as np
+import torch
 from scipy.constants import c, e, eV, kilo, mega, milli, nano, physical_constants, value
 from scipy.optimize import brentq
 
+from sylt.device import TORCH_MIN_PARTICLES, select_device
 from sylt.functions import binomial_der
 from sylt.geometry import bivariate_binomial
 from sylt.plotting import plot_phase_space
@@ -99,24 +102,80 @@ class Bunch:
         """return rms momentum spread"""
         return self.sig_w / (self.beta**2 * self.E)
 
-    def derivative(self):
-        """compute analytic particle distribution derivative"""
-        dev = self.tau - self.mean_tau
-        sig = self.sig_tau * self.FUDGE_FACTOR
+    def derivative(self, tau=None, mean_tau=None, sig_tau=None):
+        """Slope dN/dtau of the binomial profile of N_b particles at tau.
+
+        The arguments default to the bunch state; tensors give a tensor.
+        """
+        tau = self.tau if tau is None else tau
+        mean_tau = self.mean_tau if mean_tau is None else mean_tau
+        sig_tau = self.sig_tau if sig_tau is None else sig_tau
+        sig = sig_tau * self.FUDGE_FACTOR
         amp = self.N / self.FUDGE_FACTOR
-        dlam = binomial_der(dev, sig=sig, amp=amp, m=self.m)
-        return dlam
+        return binomial_der(tau - mean_tau, sig=sig, amp=amp, m=self.m)
 
     def update(self):
-        """update representative bunch statistics"""
+        """Set the centroids and rms widths from the particles not lost."""
+        alive = _alive(self.tau, self.w)
+        tau, w = self.tau[alive], self.w[alive]
+        moments = _update_moments(self, tau, w, self._moments())
+        self.mean_tau, self.sig_tau, self.mean_w, self.sig_w = map(float, moments)
 
-        if not self.FROZEN_MEAN:
-            self.mean_w = np.nanmean(self.w)
-            self.mean_tau = np.nanmean(self.tau)
+    def _moments(self):
+        return self.mean_tau, self.sig_tau, self.mean_w, self.sig_w
 
-        if not self.FROZEN_WIDTH:
-            self.sig_w = np.nanstd(self.w)
-            self.sig_tau = np.nanstd(self.tau)
+
+def _alive(tau, w):
+    """Mask of the particles that clean() has not marked lost with NaN."""
+    return ~(np.isnan(tau) | np.isnan(w))
+
+
+def _update_moments(bunch, tau, w, moments):
+    """Return (<tau>, sigma_tau, <w>, sigma_w) of tau and w, keeping frozen ones."""
+    if bunch.FROZEN_MEAN and bunch.FROZEN_WIDTH:
+        return moments
+    mean_tau, sig_tau, mean_w, sig_w = moments
+    std_tau, avg_tau = _std_mean(tau)
+    std_w, avg_w = _std_mean(w)
+    if not bunch.FROZEN_MEAN:
+        mean_tau, mean_w = avg_tau, avg_w
+    if not bunch.FROZEN_WIDTH:
+        sig_tau, sig_w = std_tau, std_w
+    return mean_tau, sig_tau, mean_w, sig_w
+
+
+def _std_mean(x):
+    """Population standard deviation and mean of an ndarray or a tensor."""
+    if isinstance(x, torch.Tensor):
+        return torch.std_mean(x, correction=0)
+    return x.std(), x.mean()
+
+
+def _xp(x):
+    """Array namespace of x: torch for a tensor, numpy otherwise."""
+    return torch if isinstance(x, torch.Tensor) else np
+
+
+def _numpy(x):
+    """Return x as an ndarray, copying a tensor to the host."""
+    return x.numpy(force=True) if isinstance(x, torch.Tensor) else np.asarray(x)
+
+
+def _to_host(tau, w, moments):
+    """Return tau and w as ndarrays and the moments as floats, in one device copy."""
+    if not isinstance(tau, torch.Tensor):
+        return tau, w, [float(x) for x in moments]
+    moments = [
+        x if isinstance(x, torch.Tensor) else tau.new_full((), x) for x in moments
+    ]
+    host = torch.cat([tau, w, torch.stack(moments)]).numpy(force=True)
+    n = tau.shape[0]
+    return host[:n], host[n : 2 * n], host[2 * n :].tolist()
+
+
+def _radii(beta, D, sig_eps, sig_delta):
+    """Per-plane radii 2 sigma_u of the equivalent uniform beam, (5) in README."""
+    return 2 * (beta * sig_eps + D**2 * sig_delta**2) ** 0.5
 
 
 def _column(value):
@@ -191,8 +250,9 @@ class Ring:
 
 @dataclass
 class Tracker:
-    bunch: object
-    ring: object
+    bunch: Bunch
+    ring: Ring
+    device: torch.device | str | None = None  # None: NumPy for small bunches
 
     def __post_init__(self):
         self.eta = -(1 / self.bunch.gamma**2 - 1 / self.ring.gamma_t**2)
@@ -225,6 +285,19 @@ class Tracker:
         if self.bunch.eps is None:
             self.populate_emittance()
 
+        if self.device is not None or self.bunch.n >= TORCH_MIN_PARTICLES:
+            self.device = select_device(self.bunch.n, self.device)
+        self._beta = self._array(self.ring.beta.ravel())
+        self._D = self._array(self.ring.D.ravel())
+        self._D2 = float(np.sum(self.ring.D**2))
+        self._b = float(np.prod(self.ring.b) ** (1 / self.ring.b.size))
+
+    def _array(self, x):
+        """Return x as float64 on self.device, or as an ndarray when device is None."""
+        if self.device is None:
+            return np.asarray(x, dtype=float)
+        return torch.as_tensor(x, dtype=torch.float64, device=self.device)
+
     def populate_emittance(self):
         """Draw eps_x and eps_y per particle, exponential with mean 2 sig_eps."""
         bunch = self.bunch
@@ -243,43 +316,74 @@ class Tracker:
         ) * self.ring.G(phi)
 
     def V_RF(self):
-        """compute RF voltage"""
-        vphi = self.ring.h * self.omega * self.bunch.tau + self.ring.vphi_s
-        return self.ring.Vg * (np.sin(vphi) - np.sin(self.ring.vphi_s))
+        """RF voltage (2) at the particle delays, as an ndarray."""
+        return _numpy(self._v_rf(self._array(self.bunch.tau)))
 
-    def V_W(self, ImZ_n):
-        """Voltage -(q e / omega_s) Im(Z/n) dlambda/dtau of the bunch charge."""
-        return -self.bunch.q * e / self.omega * ImZ_n * self.bunch.derivative()
+    def V_W(self, ImZ_n, dlam=None):
+        """Voltage -(q e / omega_s) Im(Z/n) dN/dtau of the bunch charge."""
+        dlam = self.bunch.derivative() if dlam is None else dlam
+        return -self.bunch.q * e / self.omega * ImZ_n * dlam
 
     def V_SC(self):
-        """compute space-charge voltage"""
+        """Space-charge voltage (3) at the particle delays, as an ndarray."""
         bunch = self.bunch
+        tau, w = self._array(bunch.tau), self._array(bunch.w)
+        r2_beta = self._array(np.mean(self.ring.beta * bunch.eps, 0))
+        moments = map(self._array, bunch._moments())
+        return _numpy(self._v_sc(tau, w, r2_beta, *moments))
+
+    def _v_rf(self, tau):
         ring = self.ring
+        phase = ring.h * self.omega * tau + ring.vphi_s
+        return ring.Vg * (_xp(tau).sin(phase) - math.sin(ring.vphi_s))
 
-        a = self.a()
-        a = np.prod(a) ** (1 / a.size)
-        b = np.prod(ring.b) ** (1 / ring.b.size)
+    def _v_sc(self, tau, w, r2_beta, mean_tau, sig_tau, mean_w, sig_w):
+        """Space-charge voltage (3) with the geometry factor (4) of each particle.
 
-        r2 = np.mean(ring.beta * bunch.eps, 0) + np.sum(
-            ring.D**2 * bunch.delta() ** 2, 0
-        )
-
-        g = 0.5 + np.log(b / a) - 0.5 * r2 / a**2
-
+        r2_beta is the betatron part (beta_x eps_x + beta_y eps_y)/2 of r^2.
+        """
+        bunch = self.bunch
+        beta_E = bunch.beta**2 * bunch.E
+        a = _radii(self._beta, self._D, bunch.sig_eps, sig_w / beta_E)
+        a = a.prod() ** (1 / len(a))
+        r2 = r2_beta + self._D2 * (w / beta_E) ** 2
+        g = 0.5 + _xp(tau).log(self._b / a) - 0.5 * r2 / a**2
         ImZ_n = -g * Z_0 / (bunch.beta * bunch.gamma**2)
-        return self.V_W(ImZ_n)
+        return self.V_W(ImZ_n, bunch.derivative(tau, mean_tau, sig_tau))
 
-    def track(self):
+    def track(self, turns: int = 1) -> None:
+        """Apply the one-turn map (1) turns times on self.device.
 
-        self.bunch.update()
-
-        if self.bunch.N > 0:
-            V = self.V_RF() + self.V_SC()
+        The bunch moments update at the start of each turn unless frozen. Lost
+        particles stay NaN; the others return to the bunch once, after the last turn.
+        """
+        bunch, ring = self.bunch, self.ring
+        alive = _alive(bunch.tau, bunch.w)
+        part = slice(None) if alive.all() else alive
+        rows = [bunch.tau[part], bunch.w[part]]
+        if bunch.N > 0:
+            eps = np.asarray(bunch.eps, dtype=float)
+            eps = eps[:, part] if eps.ndim == 2 else eps
+            rows.append(np.broadcast_to(np.mean(ring.beta * eps, 0), rows[0].shape))
+        coords = self._array(np.stack(rows))  # one copy to the device
+        tau, w = coords[0], coords[1]
+        r2_beta = coords[2] if bunch.N > 0 else None
+        moments = bunch._moments()
+        kick, drift = bunch.q * e, self.T * self.kappa
+        for _ in range(turns):
+            moments = _update_moments(bunch, tau, w, moments)
+            V = self._v_rf(tau)
+            if bunch.N > 0:
+                V = V + self._v_sc(tau, w, r2_beta, *moments)
+            w = w + kick * V
+            tau = tau + drift * w
+        tau, w, moments = _to_host(tau, w, moments)
+        if isinstance(part, slice):
+            bunch.tau, bunch.w = tau, w
         else:
-            V = self.V_RF()
-
-        self.bunch.w = self.bunch.w + self.bunch.q * e * V
-        self.bunch.tau = self.bunch.tau + self.T * self.kappa * self.bunch.w
+            bunch.tau, bunch.w = np.array(bunch.tau, float), np.array(bunch.w, float)
+            bunch.tau[part], bunch.w[part] = tau, w
+        bunch.mean_tau, bunch.sig_tau, bunch.mean_w, bunch.sig_w = moments
 
     def clean(self, tau=None, w=None):
         """Set tau and w to NaN for particles outside the separatrix or the bucket."""
@@ -297,10 +401,9 @@ class Tracker:
 
     def a(self):
         """Per-plane radii 2 sigma_u of the equivalent uniform beam, (5) in README."""
-        bunch = self.bunch
-        ring = self.ring
-        sig_u2 = ring.beta * bunch.sig_eps + ring.D**2 * bunch.sig_delta() ** 2
-        return 2 * np.sqrt(sig_u2)
+        return _radii(
+            self.ring.beta, self.ring.D, self.bunch.sig_eps, self.bunch.sig_delta()
+        )
 
     def separatrix(self, phi_hat=None, phi=None):
         """Return tau and w on the trajectory through (phi_hat, 0), by default phi_u."""

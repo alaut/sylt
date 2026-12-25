@@ -13,6 +13,7 @@ dependencies = [
     "numpy>=2.3",
     "scipy>=1.15",
     "matplotlib>=3.11",
+    "torch>=2.7,<2.15",
 ]
 
 [project.optional-dependencies]

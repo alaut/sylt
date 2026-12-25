@@ -1,6 +1,8 @@
+import math
 import warnings
 
 import numpy as np
+import torch
 from scipy.special import gamma
 
 
@@ -43,21 +45,19 @@ def binomial(x, sig=1, amp=1, x0=0, m=1.1, *, mu=None):
 
 
 def binomial_der(x, sig=1, amp=1, x0=0, m=1.1, *, mu=None):
-    """Derivative with respect to x of binomial(x, sig, amp, x0, m)."""
+    """Derivative with respect to x of binomial(x, sig, amp, x0, m).
+
+    A torch tensor x gives a tensor on its device; any other x gives an ndarray.
+    """
     m = _exponent(m, mu)
+    if not isinstance(x, torch.Tensor):
+        x = np.asarray(x, dtype=float)
+    xp = torch if isinstance(x, torch.Tensor) else np
+    c_m = float(16 * m * gamma(m + 3 / 2) / (np.sqrt(np.pi) * gamma(m + 1)))
     dev = x - x0
-    L = sig * 2 * np.sqrt(3 + 2 * m)
-    with np.errstate(invalid="ignore"):
-        dy = (
-            -amp
-            * 16
-            * m
-            * dev
-            * gamma(m + 3 / 2)
-            * (1 - 4 * dev * dev / L**2) ** (m - 1)
-            / np.sqrt(np.pi)
-            / L**3
-            / gamma(m + 1)
-        )
-    dy[np.abs(dev) > L / 2] = 0
-    return dy
+    L = 2 * sig * math.sqrt(3 + 2 * m)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dy = (-amp * c_m / L**3) * dev * (1 - (4 / L**2) * dev * dev).clip(0) ** (m - 1)
+    if m > 1:  # the clipped base already vanishes outside |dev| <= L/2
+        return dy
+    return xp.where(xp.abs(dev) > L / 2, 0.0, dy)

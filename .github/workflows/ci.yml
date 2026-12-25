@@ -33,6 +33,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install --upgrade pip
+      - name: Install the CPU build of torch
+        run: >-
+          python -m pip install
+          ${{ matrix.dependencies == 'minimum' && '"torch==2.7.0"' || '"torch>=2.7,<2.15"' }}
+          --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -e . --group dev
       - if: matrix.dependencies == 'minimum'
         run: >-
