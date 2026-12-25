@@ -76,6 +76,11 @@ class Bunch:
             self.sig_w = np.nanstd(self.w)
             self.sig_tau = np.nanstd(self.tau)
 
+def _column(value):
+    """Return value as a float column vector, one row per transverse plane."""
+    return np.reshape(np.asarray(value, dtype=float), (-1, 1))
+
+
 @dataclass
 class Ring:
     R: float = 100
@@ -83,20 +88,19 @@ class Ring:
     Vg: float = 80e3
     gamma_t: float = 6.1
 
-    beta = (17, 17)
-    beta_p = (0, 0)
+    beta: float | tuple[float, float] = (17, 17)  # average beta functions (m)
+    beta_p: float | tuple[float, float] = (0, 0)  # beta function slopes
+    D: float | tuple[float, float] = (2.66, 0)  # average dispersion (m)
+    b: float | tuple[float, float] = (73e-3, 35e-3)  # pipe half-apertures (m)
 
-    D = (2.66, 0)
-    b = (73e-3, 35e-3)
-
-    vphi_s: np.ndarray = 0
+    vphi_s: float = 0
 
     def __post_init__(self):
 
-        self.beta = np.array([self.beta]).T
-        self.beta_p = np.array([self.beta_p]).T
-        self.D = np.array([self.D]).T
-        self.b = np.array([self.b]).T
+        self.beta = _column(self.beta)
+        self.beta_p = _column(self.beta_p)
+        self.D = _column(self.D)
+        self.b = _column(self.b)
 
         # twiss parameters
         self.alpha = -0.5*self.beta_p
