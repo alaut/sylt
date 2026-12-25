@@ -42,7 +42,7 @@ def fit_gaussian(x, Y):
     for y, mu, var, amp in zip(Y, MU, VAR, AMP):
         try:
             popt, pcov = curve_fit(gauss, x, y, p0=[mu, var, amp])
-        except:
+        except (RuntimeError, ValueError):
             popt = [np.nan, np.nan, np.nan]
         fit.append(popt)
     fit = np.array(fit)
@@ -57,8 +57,8 @@ def fit_binomial(x, Y):
         try:
             p0 = [var**0.5, amp, x0]
             popt, pcov = curve_fit(binomial, x, y, p0=p0)
-        except:
-            popt = [np.nan, np.nan, np.nan, np.nan]
+        except (RuntimeError, ValueError):
+            popt = [np.nan, np.nan, np.nan]
         fit.append(popt)
     fit = np.array(fit)
     return {'sig': fit[:, 0], 'amp': fit[:, 1], 'x0': fit[:, 2]}#,'mu': fit[:,3]}
