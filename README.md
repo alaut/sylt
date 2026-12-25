@@ -36,7 +36,15 @@ $$
 \tag{4}
 $$
 
-where $\epsilon_x$ and $\epsilon_y$ are the betatron invariants of the particle, $\delta$ its momentum deviation, $a$ the radius of the equivalent uniform beam and $b$ the beam-pipe radius, both geometric means over the two transverse planes. Pages [3] to [5] document each term against the code; the symbols follow [6].
+where $\epsilon_x$ and $\epsilon_y$ are the betatron invariants of the particle, $\delta$ its momentum deviation and $b$ the geometric mean of the two pipe half-apertures. The radius of the equivalent uniform beam [1] is
+
+$$
+a = 2\sqrt{\sigma_x\sigma_y}, \qquad
+\sigma_u^2 = \beta_u\epsilon_{rms} + D_u^2\sigma_\delta^2, \quad u \in \{x, y\}
+\tag{5}
+$$
+
+with $\epsilon_{rms}$ the rms emittance and $\sigma_\delta$ the rms momentum spread. Pages [3] to [5] document each term against the code; the symbols follow [6].
 
 ## Installation
 

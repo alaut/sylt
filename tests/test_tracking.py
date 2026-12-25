@@ -105,14 +105,16 @@ def test_space_charge_frequency_shift(make_tracker):
 
     The ratio follows mu^2 = 1 + V_sc'/V_rf' [3], with V_sc' from the curvature
     of the binomial line density at its center (central difference of its
-    derivative) and g = 1/2 + ln(b/a).
+    derivative), g = 1/2 + ln(b/a) and the radius a = 2 sqrt(sig_x sig_y) [5].
     """
     bunch = {"sig_tau": 30e-9, "sig_w": 5e6, "sig_eps": 1e-6}
     spm = make_tracker(**bunch)
     sc = make_tracker(**bunch, N=2e12)
 
     b_ = sc.bunch
-    a = np.sqrt(np.prod(sc.a()))
+    sig_x = np.sqrt(17 * 1e-6 + (2.66 * b_.sig_delta()) ** 2)
+    sig_y = np.sqrt(17 * 1e-6)
+    a = 2 * np.sqrt(sig_x * sig_y)
     b = np.sqrt(np.prod(sc.ring.b))
     g = 0.5 + np.log(b / a)
     h = 1e-12
@@ -213,6 +215,21 @@ def test_space_charge_requires_emittance(make_tracker, sig_eps):
     with pytest.raises(ValueError, match="sig_eps"):
         make_tracker(N=1e12, sig_eps=sig_eps)
     make_tracker(N=0, sig_eps=sig_eps)
+
+
+def test_beam_radius_with_dispersion(make_tracker):
+    """The geometric mean of a_x and a_y is the equal-area radius 2 sqrt(sig_x sig_y).
+
+    sig_u^2 = beta_u sig_eps + D_u^2 sig_delta^2 [4], [5]; for the default ring
+    and sig_w = 5 MeV the radius is 10.36 mm.
+    """
+    tracker = make_tracker(sig_w=5e6, sig_eps=1e-6)
+    sig_x = np.sqrt(17 * 1e-6 + (2.66 * tracker.bunch.sig_delta()) ** 2)
+    sig_y = np.sqrt(17 * 1e-6)
+    assert_allclose(tracker.a().ravel(), [2 * sig_x, 2 * sig_y], rtol=1e-12)
+    a = np.sqrt(np.prod(tracker.a()))
+    assert_allclose(a, 2 * np.sqrt(sig_x * sig_y), rtol=1e-12)
+    assert_allclose(a, 10.36e-3, atol=5e-6)
 
 
 def test_frozen_moments(make_tracker):

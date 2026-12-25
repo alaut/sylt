@@ -247,13 +247,11 @@ class Tracker:
         return lost
 
     def a(self):
+        """Per-plane radii 2 sigma_u of the equivalent uniform beam, (5) in README."""
         bunch = self.bunch
         ring = self.ring
-        a = 2 * (
-            (ring.beta * bunch.sig_eps + ring.D**2 * bunch.sig_delta() ** 2)
-            * (ring.beta * bunch.sig_eps)
-        ) ** (1 / 4)
-        return a
+        sig_u2 = ring.beta * bunch.sig_eps + ring.D**2 * bunch.sig_delta() ** 2
+        return 2 * np.sqrt(sig_u2)
 
     def separatrix(self, phi_hat=None, phi=None):
         if phi_hat is None:
