@@ -4,7 +4,7 @@ from dataclasses import InitVar, dataclass, replace
 from typing import ClassVar
 
 import numpy as np
-from scipy.constants import c, e, eV, mega, milli, nano, physical_constants, value
+from scipy.constants import c, e, eV, kilo, mega, milli, nano, physical_constants, value
 from scipy.optimize import brentq
 
 from sylt.functions import binomial_der
@@ -128,13 +128,13 @@ def _column(value):
 class Ring:
     R: float = 100
     h: int = 8
-    Vg: float = 80e3
+    Vg: float = 80 * kilo  # RF voltage (V)
     gamma_t: float = 6.1
 
     beta: float | tuple[float, float] = (17, 17)  # average beta functions (m)
     beta_p: float | tuple[float, float] = (0, 0)  # beta function slopes
     D: float | tuple[float, float] = (2.66, 0)  # average dispersion (m)
-    b: float | tuple[float, float] = (73e-3, 35e-3)  # pipe half-apertures (m)
+    b: float | tuple[float, float] = (73 * milli, 35 * milli)  # half-apertures (m)
 
     vphi_s: float = 0
 
@@ -415,10 +415,10 @@ class Tracker:
         Vg = V_eff / mu_eff**2
         log.info(
             "Omega = %.3g krad/s gives V_eff = %.3g kV, mu_eff = %.3g, Vg = %.3g kV",
-            Omega * 1e-3,
-            V_eff * 1e-3,
+            Omega / kilo,
+            V_eff / kilo,
             mu_eff,
-            Vg * 1e-3,
+            Vg / kilo,
         )
 
         self.ring = replace(self.ring, Vg=Vg)

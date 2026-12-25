@@ -8,6 +8,7 @@ References
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from scipy.constants import micro, milli, nano
 
 from sylt.analysis import (
     analyze_bunch_profiles,
@@ -29,7 +30,7 @@ def sample_with_covariance(cov, n=10_000, seed=0):
 def test_twiss():
     """twiss returns eps, alpha, beta, gamma of the covariance eps [[beta, -alpha],
     [-alpha, gamma]] [1]."""
-    eps, alpha, beta = 2e-6, -1.5, 12.0
+    eps, alpha, beta = 2 * micro, -1.5, 12.0
     gamma = (1 + alpha**2) / beta
     x, xp = sample_with_covariance(eps * np.array([[beta, -alpha], [-alpha, gamma]]))
     params, (ex, ey), _ = twiss(x, xp)
@@ -62,9 +63,9 @@ def test_covariance_ellipse():
 )
 def test_synchrotron_frequency(signal):
     """The FFT peak recovers a frequency on bin 37 for any phase or offset."""
-    T, turns = 1e-6, 4_096
+    T, turns = 1 * micro, 4_096
     f_0 = 37 / (turns * T)
-    tau = 1e-9 * signal(2 * np.pi * f_0 * T * np.arange(turns))[:, None]
+    tau = 1 * nano * signal(2 * np.pi * f_0 * T * np.arange(turns))[:, None]
     tau_hat, f = compute_synchrotron_frequency(tau, T)
     assert_allclose(f, f_0, rtol=1e-12)
     assert_allclose(tau_hat, tau.max(axis=0), rtol=0, atol=0)
@@ -72,9 +73,9 @@ def test_synchrotron_frequency(signal):
 
 def test_analyze_bunch_profiles():
     """analyze_bunch_profiles recovers the oscillation of the bunch length."""
-    tau = np.linspace(-150e-9, 150e-9, 301)
-    t = np.linspace(0, 10e-3, 400)
-    sig = 30e-9 + 3e-9 * np.cos(2 * np.pi * 500 * t) * np.exp(-50 * t)
+    tau = np.linspace(-150 * nano, 150 * nano, 301)
+    t = np.linspace(0, 10 * milli, 400)
+    sig = 30 * nano + 3 * nano * np.cos(2 * np.pi * 500 * t) * np.exp(-50 * t)
     lam = np.array([binomial(tau, s, 2e12) for s in sig])
     fit = analyze_bunch_profiles(tau, t, lam)
     assert set(fit) == {"gaussian", "oscillator", "binomial"}

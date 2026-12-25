@@ -5,21 +5,22 @@ import functools
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from scipy.constants import micro, milli, nano
 
 import sylt.sylt
 from sylt.functions import binomial
 from sylt.tracking import Bunch
 
-TAU = np.linspace(-150e-9, 150e-9, 301)
-T = np.linspace(0, 10e-3, 400)
-SIG = 30e-9 + 3e-9 * np.cos(2 * np.pi * 500 * T) * np.exp(-50 * T)
+TAU = np.linspace(-150 * nano, 150 * nano, 301)
+T = np.linspace(0, 10 * milli, 400)
+SIG = 30 * nano + 3 * nano * np.cos(2 * np.pi * 500 * T) * np.exp(-50 * T)
 LAM = np.array([binomial(TAU, s, 2e12) for s in SIG])
 
 
 def test_benchmark_fits_measured_profiles():
     """Without tracking, the driver recovers the synthetic bunch-length oscillation."""
     out = sylt.sylt.benchmark_bunch_profiles(
-        TAU, T, LAM, sig_eps=1e-6, show=False, NUM_TURNS=0
+        TAU, T, LAM, sig_eps=1 * micro, show=False, NUM_TURNS=0
     )
     assert set(out) == {"exp"}
     fit = out["exp"]["fit"]
@@ -32,7 +33,7 @@ def test_benchmark_tracks_matched_bunch(monkeypatch):
     """The driver tracks a seeded bunch for 2000 turns and fits its profiles."""
     monkeypatch.setattr(sylt.sylt, "Bunch", functools.partial(Bunch, seed=0))
     out = sylt.sylt.benchmark_bunch_profiles(
-        TAU, T, LAM, sig_eps=1e-6, show=False, NUM_TURNS=2_000
+        TAU, T, LAM, sig_eps=1 * micro, show=False, NUM_TURNS=2_000
     )
     assert set(out) == {"exp", "SC+TM"}
     fit = out["SC+TM"]["fit"]

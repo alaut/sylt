@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 from scipy import stats
-from scipy.constants import e, eV, mega, value
+from scipy.constants import e, eV, femto, kilo, mega, micro, milli, nano, pico, value
 
 from sylt.functions import binomial_der
 from sylt.tracking import Ring
@@ -36,7 +36,7 @@ def oscillation_period(tau, T):
     return 2 * np.mean(np.diff(crossings)) * T
 
 
-def small_amplitude_frequency(tracker, tau_0=1e-9, turns=4_000):
+def small_amplitude_frequency(tracker, tau_0=1 * nano, turns=4_000):
     """Track one particle from (tau_0, 0) and return its angular frequency."""
     bunch = tracker.bunch
     bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
@@ -51,20 +51,20 @@ def small_amplitude_frequency(tracker, tau_0=1e-9, turns=4_000):
 
 def test_ring_accepts_optics():
     """Ring takes scalar or per-plane optics and stores column vectors."""
-    ring = Ring(beta=17, beta_p=(0.2, -0.4), D=(2.66, 0), b=(73e-3, 35e-3))
+    ring = Ring(beta=17, beta_p=(0.2, -0.4), D=(2.66, 0), b=(73 * milli, 35 * milli))
     assert ring.beta.shape == (1, 1)
     assert ring.D.shape == ring.b.shape == (2, 1)
     assert_allclose(ring.alpha.ravel(), [-0.1, 0.2], rtol=1e-15)
     assert_allclose(ring.gamma.ravel(), (1 + np.array([0.01, 0.04])) / 17, rtol=1e-15)
-    assert replace(ring, Vg=1e3).D.shape == (2, 1)
+    assert replace(ring, Vg=1 * kilo).D.shape == (2, 1)
 
 
 def test_ring_is_frozen():
     """Ring parameters cannot change after construction; replace() copies."""
     ring = Ring()
     with pytest.raises(FrozenInstanceError):
-        ring.Vg = 1e3
-    assert (replace(ring, Vg=1e3).Vg, ring.Vg) == (1e3, Ring().Vg)
+        ring.Vg = 1 * kilo
+    assert (replace(ring, Vg=1 * kilo).Vg, ring.Vg) == (1 * kilo, Ring().Vg)
 
 
 def test_ring_potential():
@@ -81,7 +81,7 @@ def test_one_turn_map_is_area_preserving(make_tracker):
     tracker = make_tracker(n=3)
     bunch = tracker.bunch
     bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
-    tau_0, w_0, d_tau, d_w = 40e-9, 2 * mega * eV, 1e-15, 1e-3 * eV
+    tau_0, w_0, d_tau, d_w = 40 * nano, 2 * mega * eV, 1 * femto, 1 * milli * eV
     bunch.tau = np.array([tau_0, tau_0 + d_tau, tau_0])
     bunch.w = np.array([w_0, w_0, w_0 + d_w])
     tracker.track()
@@ -103,7 +103,7 @@ def test_small_amplitude_synchrotron_frequency(make_tracker):
     The amplitude correction 1 - phi_hat^2/16 [1] enters the expected value.
     """
     tracker = make_tracker()
-    tau_0 = 1e-9
+    tau_0 = 1 * nano
     phi_hat = tracker.ring.h * tracker.omega * tau_0
     Omega_s, T = tracker.Omega.real, tracker.T
     expected = 2 * np.arcsin(Omega_s * T / 2) / T * (1 - phi_hat**2 / 16)
@@ -116,7 +116,7 @@ def test_kick_in_joules(make_tracker):
         tracker = make_tracker(n=2, q=q)
         bunch = tracker.bunch
         bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
-        tau_0 = np.array([5e-9, -20e-9])
+        tau_0 = np.array([5, -20]) * nano
         bunch.tau, bunch.w = tau_0.copy(), np.zeros(2)
         tracker.track()
         phi = tracker.ring.h * tracker.omega * tau_0
@@ -129,7 +129,7 @@ def test_space_charge_voltage_scales_with_charge(make_tracker):
     """V_sc carries the charge q e per particle [3, eq. (1)], so it doubles with q."""
     voltages = []
     for q in (1, 2):
-        tracker = make_tracker(N=1e12, sig_eps=1e-6, q=q)
+        tracker = make_tracker(N=1e12, sig_eps=1 * micro, q=q)
         voltages.append(tracker.V_SC())
     assert_allclose(voltages[1], 2 * voltages[0], rtol=1e-14)
 
@@ -141,17 +141,17 @@ def test_space_charge_frequency_shift(make_tracker):
     of the binomial line density at its center (central difference of its
     derivative), g = 1/2 + ln(b/a) and the radius a = 2 sqrt(sig_x sig_y) [5].
     """
-    bunch = {"sig_tau": 30e-9, "sig_w": 5 * mega * eV, "sig_eps": 1e-6}
+    bunch = {"sig_tau": 30 * nano, "sig_w": 5 * mega * eV, "sig_eps": 1 * micro}
     spm = make_tracker(**bunch)
     sc = make_tracker(**bunch, N=2e12)
 
     b_ = sc.bunch
-    sig_x = np.sqrt(17 * 1e-6 + (2.66 * b_.sig_delta()) ** 2)
-    sig_y = np.sqrt(17 * 1e-6)
+    sig_x = np.sqrt(17 * micro + (2.66 * b_.sig_delta()) ** 2)
+    sig_y = np.sqrt(17 * micro)
     a = 2 * np.sqrt(sig_x * sig_y)
     b = np.sqrt(np.prod(sc.ring.b))
     g = 0.5 + np.log(b / a)
-    h = 1e-12
+    h = 1 * pico
     slope = binomial_der(np.array([-h, h]), sig=b_.sig_tau, m=b_.m)
     curvature = (slope[1] - slope[0]) / (2 * h)
     dV_sc = g * Z_0 * e * b_.N / (b_.beta * b_.gamma**2 * sc.omega) * curvature
@@ -228,9 +228,9 @@ def test_match_energy_spread(make_tracker):
     match(sig_tau) also assigns sig_tau and resamples the bunch. For sig_phi << 1
     the result approaches Omega_s sig_tau / |kappa|.
     """
-    tracker = make_tracker(sig_tau=30e-9, n=20_000)
+    tracker = make_tracker(sig_tau=30 * nano, n=20_000)
     ring = tracker.ring
-    for sig_tau in (50e-9, 1e-9):
+    for sig_tau in (50 * nano, 1 * nano):
         tracker.match(sig_tau=sig_tau)
         assert tracker.bunch.sig_tau == sig_tau
         assert_allclose(tracker.bunch.tau.std(), sig_tau, rtol=2e-2)
@@ -239,26 +239,26 @@ def test_match_energy_spread(make_tracker):
             e * ring.Vg * (1 - np.cos(sig_phi)) / (np.pi * ring.h * abs(tracker.kappa))
         )
         assert_allclose(tracker.bunch.sig_w, expected, rtol=1e-12)
-    linear = tracker.Omega.real * 1e-9 / abs(tracker.kappa)
+    linear = tracker.Omega.real * sig_tau / abs(tracker.kappa)
     assert_allclose(tracker.bunch.sig_w, linear, rtol=1e-3)
 
 
 def test_match_mismatch_factor(make_tracker):
     """match(k) scales sig_tau by 1 + k and sig_w by 1 - k and resamples."""
-    tracker = make_tracker(sig_tau=30e-9, sig_w=5 * mega * eV, n=200_000)
+    tracker = make_tracker(sig_tau=30 * nano, sig_w=5 * mega * eV, n=200_000)
     tracker.match(k=0.2)
     bunch = tracker.bunch
     sig_w = 4 * mega * eV
-    assert_allclose([bunch.sig_tau, bunch.sig_w], [36e-9, sig_w], rtol=1e-12)
-    assert_allclose([bunch.tau.std(), bunch.w.std()], [36e-9, sig_w], rtol=1e-2)
+    assert_allclose([bunch.sig_tau, bunch.sig_w], [36 * nano, sig_w], rtol=1e-12)
+    assert_allclose([bunch.tau.std(), bunch.w.std()], [36 * nano, sig_w], rtol=1e-2)
 
 
 def test_estimate_voltage_inverts_synchrotron_frequency(make_tracker):
     """estimate_voltage(Omega_s) returns V_g / mu_eff^2 [3, eq. (5)]."""
     ring = Ring()
-    tracker = make_tracker(ring=ring, sig_tau=30e-9)
+    tracker = make_tracker(ring=ring, sig_tau=30 * nano)
     Vg, Omega_s = ring.Vg, tracker.Omega.real
-    sig_phi = ring.h * tracker.omega * 30e-9
+    sig_phi = ring.h * tracker.omega * 30 * nano
     estimate = tracker.estimate_voltage(Omega_s)
     assert_allclose(estimate, Vg / (1 - sig_phi**2 / 16) ** 2, rtol=1e-12)
     assert tracker.ring.Vg == estimate
@@ -272,7 +272,7 @@ def test_transverse_invariants(make_tracker):
     The mean agrees within five standard errors at 1e5 samples, and a
     Kolmogorov-Smirnov test must not reject at p = 0.01.
     """
-    sig_eps = 1e-6
+    sig_eps = 1 * micro
     tracker = make_tracker(n=100_000, sig_eps=sig_eps, eps=None)
     eps = tracker.bunch.eps
     assert eps.shape == (2, 100_000)
@@ -283,11 +283,11 @@ def test_transverse_invariants(make_tracker):
 
 def test_beam_radius_without_dispersion(make_tracker):
     """With D = 0, a_i = 2 sqrt(beta_i sig_eps), the round-beam radius [4, eq. (4)]."""
-    tracker = make_tracker(ring=Ring(D=0), sig_eps=1e-6)
-    assert_allclose(tracker.a().ravel(), 2 * np.sqrt(17 * 1e-6), rtol=1e-12)
+    tracker = make_tracker(ring=Ring(D=0), sig_eps=1 * micro)
+    assert_allclose(tracker.a().ravel(), 2 * np.sqrt(17 * micro), rtol=1e-12)
 
 
-@pytest.mark.parametrize("sig_eps", [np.nan, 0.0, -1e-6])
+@pytest.mark.parametrize("sig_eps", [np.nan, 0.0, -1 * micro])
 def test_space_charge_requires_emittance(make_tracker, sig_eps):
     """With N > 0, Tracker rejects an rms emittance that is not positive and finite.
 
@@ -304,23 +304,23 @@ def test_beam_radius_with_dispersion(make_tracker):
     sig_u^2 = beta_u sig_eps + D_u^2 sig_delta^2 [4], [5]; for the default ring
     and sig_w = 5 MeV the radius is 10.36 mm.
     """
-    tracker = make_tracker(sig_w=5 * mega * eV, sig_eps=1e-6)
-    sig_x = np.sqrt(17 * 1e-6 + (2.66 * tracker.bunch.sig_delta()) ** 2)
-    sig_y = np.sqrt(17 * 1e-6)
+    tracker = make_tracker(sig_w=5 * mega * eV, sig_eps=1 * micro)
+    sig_x = np.sqrt(17 * micro + (2.66 * tracker.bunch.sig_delta()) ** 2)
+    sig_y = np.sqrt(17 * micro)
     assert_allclose(tracker.a().ravel(), [2 * sig_x, 2 * sig_y], rtol=1e-12)
     a = np.sqrt(np.prod(tracker.a()))
     assert_allclose(a, 2 * np.sqrt(sig_x * sig_y), rtol=1e-12)
-    assert_allclose(a, 10.36e-3, atol=5e-6)
+    assert_allclose(a, 10.36 * milli, atol=5 * micro)
 
 
 def test_frozen_moments(make_tracker):
     """FROZEN_MEAN and FROZEN_WIDTH hold the moments; otherwise update() sets them."""
-    tracker = make_tracker(sig_tau=30e-9, sig_w=5 * mega * eV)
+    tracker = make_tracker(sig_tau=30 * nano, sig_w=5 * mega * eV)
     bunch = tracker.bunch
     bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
-    bunch.tau = bunch.tau + 5e-9
+    bunch.tau = bunch.tau + 5 * nano
     bunch.update()
-    assert (bunch.mean_tau, bunch.sig_tau) == (0, 30e-9)
+    assert (bunch.mean_tau, bunch.sig_tau) == (0, 30 * nano)
     bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = False
     bunch.update()
     assert_allclose(
@@ -332,7 +332,7 @@ def test_seed_reproducible(make_tracker):
     """Bunches with equal seeds track to identical coordinates."""
     runs = []
     for _ in range(2):
-        tracker = make_tracker(N=1e12, sig_eps=1e-6, eps=None, seed=3)
+        tracker = make_tracker(N=1e12, sig_eps=1 * micro, eps=None, seed=3)
         for _ in range(20):
             tracker.track()
         runs.append((tracker.bunch.tau, tracker.bunch.w, tracker.bunch.eps))
@@ -351,9 +351,9 @@ def test_deprecated_centroid_names(make_tracker):
     """Bunch.mu_tau and Bunch.mu_w warn and alias mean_tau and mean_w."""
     bunch = make_tracker().bunch
     with pytest.warns(DeprecationWarning, match="mu_tau"):
-        bunch.mu_tau = 1e-9
+        bunch.mu_tau = 1 * nano
     with pytest.warns(DeprecationWarning, match="mu_w"):
-        bunch.mu_w = 2e3
-    assert (bunch.mean_tau, bunch.mean_w) == (1e-9, 2e3)
+        bunch.mu_w = 2 * kilo * eV
+    assert (bunch.mean_tau, bunch.mean_w) == (1 * nano, 2 * kilo * eV)
     with pytest.warns(DeprecationWarning, match="mu_tau"):
-        assert bunch.mu_tau == 1e-9
+        assert bunch.mu_tau == 1 * nano

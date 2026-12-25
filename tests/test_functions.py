@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 from scipy import stats
+from scipy.constants import nano
 
 from sylt.functions import binomial, binomial_der
 
@@ -38,7 +39,7 @@ def test_binomial_equals_scaled_beta(m):
 
     L = 2 sig sqrt(2m + 3) is the full width; scipy.stats.beta is the reference.
     """
-    sig, amp, x0 = 30e-9, 2e12, 1e-9
+    sig, amp, x0 = 30 * nano, 2e12, 1 * nano
     L = 2 * sig * np.sqrt(2 * m + 3)
     x = np.linspace(x0 - 0.6 * L, x0 + 0.6 * L, 1001)
     expected = amp * stats.beta.pdf(x, m + 1, m + 1, loc=x0 - L / 2, scale=L)

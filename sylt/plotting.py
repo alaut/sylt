@@ -1,6 +1,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import scipy.special as sp
+from scipy.constants import kilo, milli, nano
 
 from sylt.analysis import project, twiss
 from sylt.fitting import oscillator
@@ -121,29 +122,32 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
 
         figs["waterfall"], ax1 = plt.subplots(constrained_layout=True)
         for key, y, linespec in series:
-            ax1.plot(tau * 1e9, 1e3 * (t + k * y)[:, ind], linespec)
+            ax1.plot(tau / nano, (t + k * y)[:, ind] / milli, linespec)
             ax1.plot([], [], f"k{linespec}", label=key)
         ax1.set_xlabel(r"$\tau$ (ns)")
         ax1.set_ylabel(r"$t$ (ms)")
         ax1.set_xlim(
-            1e9 * np.mean(4 * fit["binomial"]["sig"]) * np.array([-0.75, 0.75])
+            np.mean(4 * fit["binomial"]["sig"]) / nano * np.array([-0.75, 0.75])
         )
         ax1.legend(loc="upper right")
 
     if contour:
         figs["contour"], ax2 = plt.subplots(constrained_layout=True)
-        pcm = ax2.pcolormesh(1e3 * t, 1e9 * tau, lam.T, cmap="Blues", shading="auto")
+        pcm = ax2.pcolormesh(t / milli, tau / nano, lam.T, cmap="Blues", shading="auto")
         ax2.set_ylabel(r"$\tau$ (ns)")
         ax2.set_xlabel(r"$t$ (ms)")
         figs["contour"].colorbar(pcm, ax=ax2, label=r"$\lambda(\tau)$ (ns$^{-1}$)")
         ax2.plot(
-            1e3 * t, 1e9 * fit["gaussian"]["x0"], "k-", label=r"$\langle\tau\rangle(t)$"
+            t / milli,
+            fit["gaussian"]["x0"] / nano,
+            "k-",
+            label=r"$\langle\tau\rangle(t)$",
         )
         ax2.annotate(f"$<N>$:{np.mean(N):0.2e}", xy=(0, 0), xycoords="axes fraction")
 
         ax2.set_ylim(
-            1e9 * (np.mean(fit["gaussian"]["x0"] + 3 * fit["gaussian"]["var"] ** 0.5)),
-            1e9 * (np.mean(fit["gaussian"]["x0"] - 3 * fit["gaussian"]["var"] ** 0.5)),
+            np.mean(fit["gaussian"]["x0"] + 3 * fit["gaussian"]["var"] ** 0.5) / nano,
+            np.mean(fit["gaussian"]["x0"] - 3 * fit["gaussian"]["var"] ** 0.5) / nano,
         )
 
     if decay:
@@ -151,9 +155,9 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
         A, omega, phi = osc["A"], osc["omega"], osc["phi"]
         offset, decay_time = osc["offset"], 1 / osc["decay_rate"]
 
-        base, amp = f"{1e9 * offset:0.3g}", f"{1e9 * A:0.3g}"
-        envelope = rf"\exp(-t/{1e3 * decay_time:0.3g})"
-        carrier = rf"\cos({1e-3 * omega:0.3g}t{phi:+0.3g})"
+        base, amp = f"{offset / nano:0.3g}", f"{A / nano:0.3g}"
+        envelope = rf"\exp(-t/{decay_time / milli:0.3g})"
+        carrier = rf"\cos({omega / kilo:0.3g}t{phi:+0.3g})"
         series = (
             (r"$L_\tau(t)/4$", fit["binomial"]["sig"], "."),
             (f"${base}+{amp}{envelope}{carrier}$", signal, "-"),
@@ -163,9 +167,9 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
 
         figs["decay"], ax3 = plt.subplots(constrained_layout=True)
         for key, y, linespec in series:
-            ax3.plot(1e3 * t, 1e9 * y, linespec, label=key)
+            ax3.plot(t / milli, y / nano, linespec, label=key)
 
-        ax3.set_xlim(1e3 * t.min(), 1e3 * t.max())
+        ax3.set_xlim(t.min() / milli, t.max() / milli)
         ax3.set_xlabel(r"$t$ (ms)")
         ax3.set_ylabel(r"$\sigma_\tau$ (ns)")
         ax3.legend(loc="upper right")

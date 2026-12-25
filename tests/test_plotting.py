@@ -1,6 +1,7 @@
 """Smoke tests of the plot functions, rendered off-screen."""
 
 import numpy as np
+from scipy.constants import micro, milli, nano
 
 from sylt.analysis import analyze_bunch_profiles
 from sylt.functions import binomial
@@ -30,9 +31,9 @@ def test_plot_tune(make_tracker):
 
 def test_plot_bunch_profiles():
     """plot_bunch_profiles returns the waterfall, contour and decay figures."""
-    tau = np.linspace(-150e-9, 150e-9, 301)
-    t = np.linspace(0, 10e-3, 400)
-    sig = 30e-9 + 3e-9 * np.cos(2 * np.pi * 500 * t) * np.exp(-50 * t)
+    tau = np.linspace(-150 * nano, 150 * nano, 301)
+    t = np.linspace(0, 10 * milli, 400)
+    sig = 30 * nano + 3 * nano * np.cos(2 * np.pi * 500 * t) * np.exp(-50 * t)
     lam = np.array([binomial(tau, s, 2e12) for s in sig])
     figs = plot_bunch_profiles(tau, t, lam, analyze_bunch_profiles(tau, t, lam))
     assert set(figs) == {"waterfall", "contour", "decay"}
@@ -42,7 +43,7 @@ def test_plot_bunch_profiles():
 
 def test_tracker_show(make_tracker):
     """Tracker.show draws four phase-space projections with the separatrix."""
-    tracker = make_tracker(sig_eps=1e-6, eps=None)
+    tracker = make_tracker(sig_eps=1 * micro, eps=None)
     fig, axes = tracker.show("test")
     assert axes.shape == (4,)
     fig.canvas.draw()
