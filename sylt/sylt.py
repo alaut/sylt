@@ -1,9 +1,9 @@
 import numpy as np
 
-from sylt.plotting import plot_bunch_profiles
 from sylt.analysis import analyze_bunch_profiles
-from sylt.tracking import Ring, Bunch, Tracker
+from sylt.plotting import plot_bunch_profiles
 from sylt.tools import centers
+from sylt.tracking import Bunch, Ring, Tracker
 
 
 def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
@@ -11,22 +11,21 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
 
     out = {}
 
-    out['exp'] = {}
-    out['exp']['fit'] = analyze_bunch_profiles(tau, t, lam)
+    out["exp"] = {}
+    out["exp"]["fit"] = analyze_bunch_profiles(tau, t, lam)
 
     if show:
-        out['exp']['figs'] = plot_bunch_profiles(
-            tau, t, lam, out['exp']['fit'])
+        out["exp"]["figs"] = plot_bunch_profiles(tau, t, lam, out["exp"]["fit"])
 
     if NUM_TURNS > 0:
-        for mode in ['SC+TM']:
+        for mode in ["SC+TM"]:
             out[mode] = {}
-            eps = None if mode == 'SC+TM' else 0
+            eps = None if mode == "SC+TM" else 0
 
-            N = np.max(out['exp']['fit']['binomial']['amp'])
+            N = np.max(out["exp"]["fit"]["binomial"]["amp"])
             print(f"N:{N:0.3e}")
 
-            mu_sig_tau = out['exp']['fit']['oscillator']['mu']
+            mu_sig_tau = out["exp"]["fit"]["oscillator"]["mu"]
 
             bunch = Bunch(
                 E=2.938272e9,
@@ -41,19 +40,18 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
 
             tracker = Tracker(bunch, Ring())
 
-            tracker.estimate_voltage(
-                Omega=out['exp']['fit']['oscillator']['omega']/2)
+            tracker.estimate_voltage(Omega=out["exp"]["fit"]["oscillator"]["omega"] / 2)
 
             tracker.match(
                 sig_tau=mu_sig_tau,
-                k=out['exp']['fit']['oscillator']['A']/mu_sig_tau,
+                k=out["exp"]["fit"]["oscillator"]["A"] / mu_sig_tau,
             )
 
-            tracker.show(f'{mode}-start')
+            tracker.show(f"{mode}-start")
 
             turns = np.arange(NUM_TURNS)
-            t = turns*tracker.T
-            tau = np.linspace(-1, 1, 99)*bunch.sig_tau*3
+            t = turns * tracker.T
+            tau = np.linspace(-1, 1, 99) * bunch.sig_tau * 3
             dt = np.mean(np.diff(tau))
 
             LAM = []
@@ -66,15 +64,16 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
                     print(msg)
 
                 lam, _ = np.histogram(tracker.bunch.tau, tau)
-                LAM.append(lam/dt/tracker.bunch.n*N)
+                LAM.append(lam / dt / tracker.bunch.n * N)
             LAM = np.array(LAM)
 
-            tracker.show(f'{mode}-stop')
+            tracker.show(f"{mode}-stop")
 
-            out[mode]['fit'] = analyze_bunch_profiles(centers(tau), t, LAM)
+            out[mode]["fit"] = analyze_bunch_profiles(centers(tau), t, LAM)
 
             if show:
-                out[mode]['figs'] = plot_bunch_profiles(
-                    centers(tau), t, LAM, out[mode]['fit'])
+                out[mode]["figs"] = plot_bunch_profiles(
+                    centers(tau), t, LAM, out[mode]["fit"]
+                )
 
     return out
