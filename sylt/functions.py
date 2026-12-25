@@ -26,19 +26,6 @@ def binomial(x, sig=1, amp=1, x0=0, mu=1.1):
     return y.real
 
 
-def p_binomial(n, sig=1, mu=1):
-    L = sig*2*np.sqrt(3+2*mu)
-
-    x = np.linspace(L/2, 0, 999, endpoint=False)
-
-    f = 2*gamma(3/2+mu)/(L*np.sqrt(np.pi)*gamma(1+mu))*(1-4*x*x/L**2)**mu
-    p = f*x
-
-    X = np.random.choice(x, n, p=p/p.sum())
-
-    return X
-
-
 def binomial_der(x, sig=1, amp=1, x0=0, mu=1.12):
     dev = x-x0
     L = sig*2*np.sqrt(3+2*mu)

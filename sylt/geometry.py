@@ -1,17 +1,15 @@
 import numpy as np
 
-from sylt.functions import p_binomial
-
 
 def bivariate_binomial(a, b, n, mu=1):
-    """return bivariate distribution of widths a, b and density projections of binomial mu"""
+    """Sample n points whose x and y projections are binomial of exponent mu.
 
-    k = np.sqrt((4+mu)/(3+mu))
-
-    u = k*p_binomial(n, sig=1, mu=mu-0.5)
-
+    The density is proportional to (1 - rho^2/rho_hat^2)^(mu - 1/2) with
+    rho^2 = x^2/a^2 + y^2/b^2 and rho_hat^2 = 2 mu + 3, so the projections have
+    rms widths a and b. rho^2/rho_hat^2 follows Beta(1, mu + 1/2).
+    """
+    rho = np.sqrt((2 * mu + 3) * np.random.beta(1, mu + 0.5, n))
     th = np.random.uniform(-np.pi, np.pi, n)
-    x = a*u*np.cos(th)
-    y = b*u*np.sin(th)
-
+    x = a * rho * np.cos(th)
+    y = b * rho * np.sin(th)
     return x, y

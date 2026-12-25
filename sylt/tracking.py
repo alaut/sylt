@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from scipy.constants import value, c
 
 from sylt.plotting import plot_phase_space
-from sylt.functions import binomial, binomial_der, p_binomial
+from sylt.functions import binomial_der
 from sylt.geometry import bivariate_binomial
 
 e = value('elementary charge')
