@@ -1,3 +1,110 @@
 # sylt
 
-You can find documentation for **sylt** [here](https://alaut.github.io/sylt) !
+sylt (**SY**nchrotron **L**ongitudinal **T**racker) tracks macroparticles turn by turn in longitudinal phase space $(\tau, w)$ through a single-harmonic RF system, with longitudinal space charge and its dependence on the betatron amplitude of each particle [1], [2].
+
+## Model
+
+Each call of `Tracker.track()` applies an energy kick at the RF gap and a drift around the ring [3]:
+
+$$
+\begin{aligned}
+w_{i+1} &= w_i + q\left[V_{rf}(\tau_i) + V_{sc}(\tau_i)\right]\\
+\tau_{i+1} &= \tau_i + \kappa T_s w_{i+1}
+\end{aligned}
+\tag{1}
+$$
+
+where $i$ counts turns, $\kappa = \eta/(\beta_s^2E_s)$, $\eta = 1/\gamma_t^2 - 1/\gamma_s^2$ and $T_s = 2\pi R/(\beta_sc)$. Energies are in electronvolts, so $q$ is the charge number. The RF voltage relative to the synchronous particle is
+
+$$
+V_{rf}(\tau) = V_g\left[\sin(h\omega_s\tau + \varphi_s) - \sin\varphi_s\right] .
+\tag{2}
+$$
+
+The space-charge voltage follows from a binomial line density $\lambda(\tau)$ of exponent $m$, bunch population $N_b$, centroid $\langle\tau\rangle$ and rms length $\sigma_\tau$ [4]:
+
+$$
+V_{sc}(\tau) = \frac{\bar{g}Z_0}{\beta_s\gamma_s^2\omega_s}\,\frac{d\lambda}{d\tau} .
+\tag{3}
+$$
+
+The geometry factor of each particle averages over its betatron motion [5]:
+
+$$
+\bar{g} = \frac{1}{2} + \ln\frac{b}{a} - \frac{\overline{r^2}}{2a^2}, \qquad
+\overline{r^2} = \frac{\beta_x\epsilon_x + \beta_y\epsilon_y}{2} + \left(D_x^2 + D_y^2\right)\delta^2
+\tag{4}
+$$
+
+where $\epsilon_x$ and $\epsilon_y$ are the betatron invariants of the particle, $\delta$ its momentum deviation, $a$ the radius of the equivalent uniform beam and $b$ the beam-pipe radius, both geometric means over the two transverse planes. Pages [3] to [5] document each term against the code; the symbols follow [6].
+
+## Installation
+
+sylt requires Python 3.12 or later, NumPy, SciPy and Matplotlib.
+
+```bash
+pip install "sylt @ git+https://github.com/alaut/sylt"
+```
+
+The optional extra `md` adds pandas for `sylt.md.load_md_data`. A development install from a clone adds pytest and ruff:
+
+```bash
+git clone https://github.com/alaut/sylt
+cd sylt
+pip install -e ".[md]" --group dev
+```
+
+## Example
+
+```python
+from sylt.tracking import Bunch, Ring, Tracker
+
+ring = Ring(R=100, h=8, Vg=80e3, gamma_t=6.1)
+bunch = Bunch(
+    E=2.938272e9,  # total energy (eV)
+    sig_tau=30e-9,  # rms bunch length (s)
+    sig_w=5e6,  # rms energy spread (eV)
+    n=50_000,  # macroparticles
+    N=2e12,  # bunch population
+    sig_eps=1e-6,  # rms transverse emittance (m rad)
+    eps=None,  # draw the betatron invariants of each particle
+    seed=0,
+)
+tracker = Tracker(bunch, ring)
+
+for _ in range(1_000):
+    tracker.track()
+
+tracker.clean()
+fig, axes = tracker.show()
+fig.savefig("phase_space.png")
+```
+
+The scripts in `examples/` write their figures to `examples/figs/` and their data to `examples/data/`:
+
+| Script | Output |
+|---|---|
+| `bunch_generation.py` | sampled bunches for exponents $m$ from 0.5 to 5 |
+| `demo_spm.py` | phase space of a mismatched bunch before and after 1000 turns |
+| `demo_comparison.py` | ghost-particle tracks with SPM, SPM+SC and SPM+SC+TM |
+| `plot_comparison.py` | still frame and animation of the `demo_comparison.py` data |
+| `demo_tune_blur.py` | synchrotron frequency ratio $\mu = \Omega/\Omega_s$ against amplitude $\hat{\phi}$ |
+
+The environment variable `SYLT_NUM_TURNS` overrides the number of tracked turns.
+
+## Tests
+
+```bash
+pytest
+ruff check .
+ruff format --check .
+```
+
+## References
+
+1. A. J. Laut and A. Lasheen, "Influence of transverse motion on longitudinal space charge in the CERN PS," in *Proc. 64th ICFA Adv. Beam Dyn. Workshop High-Intensity High-Brightness Hadron Beams (HB2021)*, Batavia, IL, USA, 2021, pp. 83–88, doi: [10.18429/JACoW-HB2021-MOP13](https://doi.org/10.18429/JACoW-HB2021-MOP13).
+2. A. J. Laut, "Longitudinal space charge modeling in the CERN PS," M.S. thesis, Université Paris-Saclay, France, 2021, CERN-THESIS-2021-276.
+3. A. J. Laut, "sylt: Longitudinal tracking." [Online]. Available: https://alexlaut.com/sylt/spm
+4. A. J. Laut, "sylt: Space-charge voltage." [Online]. Available: https://alexlaut.com/sylt/sc
+5. A. J. Laut, "sylt: Transverse motion." [Online]. Available: https://alexlaut.com/sylt/tm
+6. A. J. Laut, "Notation and conventions." [Online]. Available: https://alexlaut.com/notes/notation
