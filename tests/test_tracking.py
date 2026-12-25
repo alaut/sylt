@@ -146,12 +146,15 @@ def test_clean_removes_particles_outside_separatrix(make_tracker):
 def test_match_energy_spread(make_tracker):
     """match() sets sig_w^2 = q V_g (1 - cos sig_phi) / (pi h |kappa|) [2, eq. (5)].
 
-    For sig_phi << 1 the result approaches Omega_s sig_tau / |kappa|.
+    match(sig_tau) also assigns sig_tau and resamples the bunch. For sig_phi << 1
+    the result approaches Omega_s sig_tau / |kappa|.
     """
-    tracker = make_tracker()
+    tracker = make_tracker(sig_tau=30e-9, n=20_000)
     ring = tracker.ring
-    for sig_tau in (30e-9, 1e-9):
+    for sig_tau in (50e-9, 1e-9):
         tracker.match(sig_tau=sig_tau)
+        assert tracker.bunch.sig_tau == sig_tau
+        assert_allclose(tracker.bunch.tau.std(), sig_tau, rtol=2e-2)
         sig_phi = ring.h * tracker.omega * sig_tau
         expected = np.sqrt(
             ring.Vg * (1 - np.cos(sig_phi)) / (np.pi * ring.h * abs(tracker.kappa))

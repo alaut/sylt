@@ -326,6 +326,7 @@ class Tracker:
         bunch = self.bunch
 
         if sig_tau is not None:
+            bunch.sig_tau = sig_tau
             sig_phi = ring.h * self.omega * sig_tau
             bunch.sig_w = np.sqrt(
                 bunch.q
