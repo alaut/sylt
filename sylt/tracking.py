@@ -37,9 +37,11 @@ class Bunch:
 
     FUDGE_FACTOR: float = 1  # used to artificially change bunch length
 
+    seed: int | np.random.Generator | None = None  # random number source
+
     mu_l: InitVar[float | None] = None  # deprecated name of m
 
-    def __post_init__(self, mu_l=None):
+    def __post_init__(self, mu_l):
 
         if mu_l is not None:
             warnings.warn(
@@ -47,6 +49,7 @@ class Bunch:
             )
             self.m = mu_l
 
+        self.rng = np.random.default_rng(self.seed)
         self.sample()
 
         self.gamma = self.E / self.E_0
@@ -59,6 +62,7 @@ class Bunch:
             b=self.sig_w,
             n=self.n,
             m=self.m,
+            rng=self.rng,
         )
 
     def delta(self):
@@ -167,8 +171,8 @@ class Tracker:
         bunch = self.bunch
         bunch.eps = np.array(
             [
-                np.random.rayleigh(bunch.sig_eps**0.5, bunch.n) ** 2,
-                np.random.rayleigh(bunch.sig_eps**0.5, bunch.n) ** 2,
+                bunch.rng.rayleigh(bunch.sig_eps**0.5, bunch.n) ** 2,
+                bunch.rng.rayleigh(bunch.sig_eps**0.5, bunch.n) ** 2,
             ]
         )
 
@@ -262,8 +266,8 @@ class Tracker:
 
         psi = np.array(
             [
-                np.random.uniform(0, 2 * np.pi, bunch.n),
-                np.random.uniform(0, 2 * np.pi, bunch.n),
+                bunch.rng.uniform(0, 2 * np.pi, bunch.n),
+                bunch.rng.uniform(0, 2 * np.pi, bunch.n),
             ]
         )
 
