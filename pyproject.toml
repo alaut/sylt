@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling>=1.28"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sylt"
+dynamic = ["version"]
+description = "Longitudinal macroparticle tracker for synchrotrons with longitudinal space charge"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Alexander Laut" }]
+dependencies = [
+    "numpy>=2.3",
+    "scipy>=1.15",
+    "matplotlib>=3.11",
+]
+
+[project.optional-dependencies]
+md = ["pandas>=2.3"]
+
+[project.urls]
+Documentation = "https://alexlaut.com/sylt"
+Source = "https://github.com/alaut/sylt"
+
+[dependency-groups]
+dev = ["pytest>=8.4", "ruff>=0.9", "pandas>=2.3"]
+
+[tool.hatch.version]
+path = "sylt/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sylt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers"]
+markers = [
+    "slow: validation run that exceeds the fast tier",
+    "gpu: requires CUDA",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "NPY", "PT", "RUF"]

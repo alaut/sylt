@@ -1,9 +1,10 @@
-import pandas as pd
 import numpy as np
 
 
 def load_md_data(filename, skip_rows=98):
     """load & parse md data files and return tau, turn, V arrays"""
+
+    import pandas as pd  # optional dependency: pip install sylt[md]
 
     with open(filename, 'r') as file:
         header = [next(file).strip() for _ in range(skip_rows)]
