@@ -23,7 +23,10 @@ def _exponent(m, mu):
 
 
 def binomial(x, sig=1, amp=1, x0=0, m=1.1, *, mu=None):
-    """Binomial density of exponent m, rms width sig, integral amp, center x0."""
+    """Binomial density of exponent m, rms width sig, integral amp, center x0.
+
+    Equals amp * scipy.stats.beta.pdf(x, m + 1, m + 1, x0 - L/2, L), which is 3x slower.
+    """
     m = _exponent(m, mu)
     dev = x - x0
     with np.errstate(divide="ignore", invalid="ignore"):

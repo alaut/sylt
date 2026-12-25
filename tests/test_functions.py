@@ -5,11 +5,14 @@ References
     sec. 5.12, "Beta function." [Online]. Available: https://dlmf.nist.gov/5.12
 [2] A. J. Laut, "Binomial distribution." [Online]. Available:
     https://alexlaut.com/notes/binomial
+[3] SciPy, "scipy.stats.beta." [Online]. Available:
+    https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.beta.html
 """
 
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from scipy import stats
 
 from sylt.functions import binomial, binomial_der
 
@@ -27,6 +30,19 @@ def test_binomial_moments(m):
     mean = np.trapezoid(x * y, x) / area
     rms = np.sqrt(np.trapezoid((x - mean) ** 2 * y, x) / area)
     assert_allclose([area, mean, rms], [amp, x0, sig], rtol=1e-6, atol=1e-9)
+
+
+@pytest.mark.parametrize("m", EXPONENTS)
+def test_binomial_equals_scaled_beta(m):
+    """binomial is the Beta(m + 1, m + 1) density on [x0 - L/2, x0 + L/2] [2], [3].
+
+    L = 2 sig sqrt(2m + 3) is the full width; scipy.stats.beta is the reference.
+    """
+    sig, amp, x0 = 30e-9, 2e12, 1e-9
+    L = 2 * sig * np.sqrt(2 * m + 3)
+    x = np.linspace(x0 - 0.6 * L, x0 + 0.6 * L, 1001)
+    expected = amp * stats.beta.pdf(x, m + 1, m + 1, loc=x0 - L / 2, scale=L)
+    assert_allclose(binomial(x, sig, amp, x0, m), expected, rtol=1e-12, atol=0)
 
 
 @pytest.mark.parametrize("m", EXPONENTS)
