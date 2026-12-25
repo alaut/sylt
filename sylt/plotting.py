@@ -71,8 +71,8 @@ def plot_phase_space(data, keys, shape=None, title=None):
         plot_projections(x1[ind], x2[ind], ax)
 
         stats = '\n'.join([
-            f"$\mu$=({np.mean(x1[ind]):0.2g}, {np.mean(x2[ind]):0.2g})",
-            f"$\sigma$=({np.std(x1[ind]):0.2g}, {np.std(x2[ind]):0.2g})",
+            rf"$\mu$=({np.mean(x1[ind]):0.2g}, {np.mean(x2[ind]):0.2g})",
+            rf"$\sigma$=({np.std(x1[ind]):0.2g}, {np.std(x2[ind]):0.2g})",
         ])
 
         ax.annotate(stats, (0, 1), xycoords='axes fraction', va='top')
@@ -160,10 +160,10 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
         series = (
             # (r"$\sigma_\tau(t)$", fit['gaussian']['var']**0.5, '.'),
             (r"$L_\tau(t)/4$", fit['binomial']['sig'], '.'),
-            (f"${1e9*mu:0.3g}+{1e9*amp:0.3g}\exp(-t/{1e3/lam:0.3g})\cos({1e-3*omega:0.3g}t{phi:+0.3g})$", signal, '-'),
-            (f"${1e9*mu:0.3g}+{1e9*amp:0.3g}\exp(-t/{1e3/lam:0.3g})$",
+            (rf"${1e9*mu:0.3g}+{1e9*amp:0.3g}\exp(-t/{1e3/lam:0.3g})\cos({1e-3*omega:0.3g}t{phi:+0.3g})$", signal, '-'),
+            (rf"${1e9*mu:0.3g}+{1e9*amp:0.3g}\exp(-t/{1e3/lam:0.3g})$",
              fit['oscillator']['mu']+env, ':'),
-            (f"${1e9*mu:0.3g}-{1e9*amp:0.3g}\exp(-t/{1e3/lam:0.3g})$",
+            (rf"${1e9*mu:0.3g}-{1e9*amp:0.3g}\exp(-t/{1e3/lam:0.3g})$",
              fit['oscillator']['mu']-env, ':'),
         )
 
