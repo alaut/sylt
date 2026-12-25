@@ -155,16 +155,18 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
 
     if decay:
 
-        amp, omega, lam, phi, mu = fit['oscillator'].values()
+        osc = fit['oscillator']
+        A, omega, phi = osc['A'], osc['omega'], osc['phi']
+        offset, decay_time = osc['mu'], 1/osc['lam']
 
         series = (
             # (r"$\sigma_\tau(t)$", fit['gaussian']['var']**0.5, '.'),
             (r"$L_\tau(t)/4$", fit['binomial']['sig'], '.'),
-            (rf"${1e9*mu:0.3g}+{1e9*amp:0.3g}\exp(-t/{1e3/lam:0.3g})\cos({1e-3*omega:0.3g}t{phi:+0.3g})$", signal, '-'),
-            (rf"${1e9*mu:0.3g}+{1e9*amp:0.3g}\exp(-t/{1e3/lam:0.3g})$",
-             fit['oscillator']['mu']+env, ':'),
-            (rf"${1e9*mu:0.3g}-{1e9*amp:0.3g}\exp(-t/{1e3/lam:0.3g})$",
-             fit['oscillator']['mu']-env, ':'),
+            (rf"${1e9*offset:0.3g}+{1e9*A:0.3g}\exp(-t/{1e3*decay_time:0.3g})\cos({1e-3*omega:0.3g}t{phi:+0.3g})$", signal, '-'),
+            (rf"${1e9*offset:0.3g}+{1e9*A:0.3g}\exp(-t/{1e3*decay_time:0.3g})$",
+             offset+env, ':'),
+            (rf"${1e9*offset:0.3g}-{1e9*A:0.3g}\exp(-t/{1e3*decay_time:0.3g})$",
+             offset-env, ':'),
         )
 
         figs['decay'], ax3 = plt.subplots(constrained_layout=True)

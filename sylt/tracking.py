@@ -1,6 +1,8 @@
+import warnings
+
 import numpy as np
 
-from dataclasses import dataclass
+from dataclasses import InitVar, dataclass
 from scipy.constants import value, c
 
 from sylt.plotting import plot_phase_space
@@ -29,7 +31,7 @@ class Bunch:
     q: int = 1      # particle charge
     E_0 = 938.272e6  # particle rest energy
 
-    mu_l: int = 1.1 # quasi-parabolic
+    m: float = 1.1  # binomial exponent of the line density
     mu_t: int = 1   # parabolic
 
     FROZEN_MEAN: bool=False
@@ -37,17 +39,28 @@ class Bunch:
 
     FUDGE_FACTOR: float=1   # used to artificially change bunch length
 
-    def __post_init__(self):
+    mu_l: InitVar[float | None] = None  # deprecated name of m
 
+    def __post_init__(self, mu_l=None):
+
+        if mu_l is not None:
+            warnings.warn("Bunch(mu_l=...) is deprecated; use Bunch(m=...)",
+                          DeprecationWarning, 3)
+            self.m = mu_l
+
+        self.sample()
+
+        self.gamma = self.E/self.E_0
+        self.beta = np.sqrt(1-self.gamma**-2)
+
+    def sample(self):
+        """Draw tau and w from the binomial distribution of widths sig_tau, sig_w."""
         self.tau, self.w = bivariate_binomial(
             a=self.sig_tau,
             b=self.sig_w,
             n=self.n,
-            mu=self.mu_l,
+            m=self.m,
         )
-
-        self.gamma = self.E/self.E_0
-        self.beta = np.sqrt(1-self.gamma**-2)
 
     def delta(self):
         """return particle momentum spread"""
@@ -62,7 +75,7 @@ class Bunch:
         dev = self.tau-self.mu_tau
         sig = self.sig_tau*self.FUDGE_FACTOR
         amp = self.N/self.FUDGE_FACTOR
-        dlam = binomial_der(dev, sig=sig, amp=amp, mu=self.mu_l)
+        dlam = binomial_der(dev, sig=sig, amp=amp, m=self.m)
         return dlam
 
     def update(self, FIXED_MU=False, FIXED_SIG=False):
@@ -109,8 +122,14 @@ class Ring:
     def G(self, phi):
         return np.cos(self.vphi_s) - np.cos(phi+self.vphi_s) - phi*np.sin(self.vphi_s)
 
-    def W(self, phi):
+    def U(self, phi):
+        """Normalized potential U = G/cos(vphi_s)."""
         return self.G(phi)/np.cos(self.vphi_s)
+
+    def W(self, phi):
+        """Deprecated name of U."""
+        warnings.warn("Ring.W is deprecated; use Ring.U", DeprecationWarning, 2)
+        return self.U(phi)
 
 
 @dataclass
@@ -211,7 +230,7 @@ class Tracker:
             phi = np.linspace(-phi_hat, phi_hat, 299)
 
         phi_dot = self.Omega * \
-            np.sqrt(0j+2*(self.ring.W(phi_hat)-self.ring.W(phi)))
+            np.sqrt(0j+2*(self.ring.U(phi_hat)-self.ring.U(phi)))
         tau_dot = phi_dot/(self.ring.h*self.omega)
         w = tau_dot/self.kappa
         return phi/(self.ring.h*self.omega), w.real
@@ -222,13 +241,13 @@ class Tracker:
         ring = self.ring
         bunch = self.bunch
 
-        mu = np.array([
+        psi = np.array([
             np.random.uniform(0, 2*np.pi, bunch.n),
             np.random.uniform(0, 2*np.pi, bunch.n),
         ])
 
-        u = np.sqrt(ring.beta*bunch.eps)*np.cos(mu)+ring.D*bunch.delta()
-        up = -np.sqrt(bunch.eps/ring.beta)*(alpha*np.cos(mu)+np.sin(mu))
+        u = np.sqrt(ring.beta*bunch.eps)*np.cos(psi)+ring.D*bunch.delta()
+        up = -np.sqrt(bunch.eps/ring.beta)*(alpha*np.cos(psi)+np.sin(psi))
 
         data = {
             "x (mm)": u[0]*1e3, "x' (mrad)": up[0]*1e3,
@@ -277,7 +296,7 @@ class Tracker:
 
         bunch.sig_tau = bunch.sig_tau*(1+k)
         bunch.sig_w = bunch.sig_w*(1-k)
-        bunch.__post_init__()
+        bunch.sample()
 
         text = [
             f'matching k={k:0.2f}',
