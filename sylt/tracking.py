@@ -376,16 +376,17 @@ class Tracker:
         particles stay NaN; the others return to the bunch once, after the last turn.
         """
         bunch, ring = self.bunch, self.ring
-        alive = _alive(bunch.tau, bunch.w)
-        part = slice(None) if alive.all() else alive
+        lost = math.isnan(bunch.tau.sum() + bunch.w.sum())
+        part = _alive(bunch.tau, bunch.w) if lost else slice(None)
         rows = [bunch.tau[part], bunch.w[part]]
         if bunch.N > 0:
             eps = np.asarray(bunch.eps, dtype=float)
             eps = eps[:, part] if eps.ndim == 2 else eps
             rows.append(np.broadcast_to(np.mean(ring.beta * eps, 0), rows[0].shape))
-        coords = self._array(np.stack(rows))  # one copy to the device
-        tau, w = coords[0], coords[1]
-        r2_beta = coords[2] if bunch.N > 0 else None
+        if self.device is not None:
+            rows = self._array(np.stack(rows))  # one copy to the device
+        tau, w = rows[0], rows[1]
+        r2_beta = rows[2] if bunch.N > 0 else None
         moments = bunch._moments()
         kick, drift = bunch.q * e, self.T * self.kappa
         for _ in range(turns):
