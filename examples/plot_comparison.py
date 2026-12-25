@@ -1,43 +1,37 @@
-import os
-from glob import glob
+"""Plot and animate the ghost particles stored by demo_comparison.py."""
+
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from demo_comparison import ng, trackers
+from demo_comparison import DATA, trackers
 from matplotlib.animation import FuncAnimation
 
-files = sorted(glob("./data/*.npz"))[::-1]
+FIGS = Path(__file__).parent / "figs"
+plt.style.use("sylt.sylt")
+FIGS.mkdir(exist_ok=True)
 
-# Load Data into Memory
 data = {}
-for file in files:
-    path, ext = os.path.splitext(file)
-    key = os.path.basename(path)
-    tmp = np.load(file)
-    data[key] = {"tau": tmp["tau"] * 1e9, "w": tmp["w"] * 1e-6}
+for key in trackers:
+    with np.load(DATA / f"{key}.npz") as f:
+        data[key] = {"tau": f["tau"] * 1e9, "w": f["w"] * 1e-6}
+        stride, ng = int(f["stride"]), int(f["ng"])
+num_frames = data["SPM"]["tau"].shape[0]
 
-NUM_TURNS, n = data["SPM"]["tau"].shape
-
-fig, ax = plt.subplots(num="comparison", constrained_layout=True)
-
+fig, ax = plt.subplots(num="comparison")
 artists = []
 
 
-def init(turn=0):
-
+def init(frame):
     for i, (key, tracker) in enumerate(trackers.items()):
         ax.plot([], [], f"C{i}", label=key)
-
-        tau = data[key]["tau"][turn]
-        w = data[key]["w"][turn]
-
+        tau, w = data[key]["tau"][frame], data[key]["w"][frame]
         artists.append(
             [
                 ax.plot(tau[:ng], w[:ng], f"C{i}.", zorder=5 - i)[0],
                 ax.plot(tau[ng:], w[ng:], f"C{i},", zorder=2 - i)[0],
             ]
         )
-
         ts, ws = tracker.separatrix()
         ax.plot(ts * 1e9, +ws * 1e-6, "m-")
         ax.plot(ts * 1e9, -ws * 1e-6, "m-")
@@ -47,21 +41,17 @@ def init(turn=0):
     ax.legend()
 
 
-init(2_500)
-
-fig.savefig("./figs/comparison.png")
-
-
-def update(turn):
-    for key, (p1, p2) in zip(trackers.keys(), artists):
-        tau = data[key]["tau"][turn]
-        w = data[key]["w"][turn]
-        p1.set_data(tau[0:ng], w[0:ng])
-        p2.set_data(tau[ng:], w[ng:])
-    return sum(artists, [])
+def update(frame):
+    for key, (ghost, bulk) in zip(trackers, artists, strict=True):
+        tau, w = data[key]["tau"][frame], data[key]["w"][frame]
+        ghost.set_data(tau[:ng], w[:ng])
+        bulk.set_data(tau[ng:], w[ng:])
+    return [line for pair in artists for line in pair]
 
 
-ani = FuncAnimation(fig, update, frames=range(0, NUM_TURNS, 20), blit=True, interval=0)
+init(min(2_500 // stride, num_frames - 1))
+fig.savefig(FIGS / "comparison.png")
 
+ani = FuncAnimation(fig, update, frames=range(num_frames), blit=True, interval=0)
+ani.save(FIGS / "comparison.gif", writer="pillow", fps=60)
 plt.show()
-ani.save("./figs/comparison.gif", fps=60)

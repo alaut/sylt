@@ -1,16 +1,27 @@
+"""Track ghost particles with SPM, SPM+SC and SPM+SC+TM; store every 20th turn.
+
+Ghost particles start at w = 0 between the bucket center and its edge. The
+bunch moments stay frozen at their initial values, so the space-charge voltage
+does not depend on where the ghost particles sit.
+"""
+
+import logging
+import os
+from pathlib import Path
+
 import numpy as np
 from properties import bunch_properties, ring_properties
 
 from sylt.tracking import Bunch, Ring, Tracker
 
-ring = Ring(**ring_properties)
-
-NUM_TURNS = 5_000  # number of tracked turns
+NUM_TURNS = int(os.environ.get("SYLT_NUM_TURNS", 5_000))  # tracked turns
+STRIDE = 20  # turns between stored frames
 N = 200e10  # bunch intensity
-n = 30_000  # number of macro particles
+n = 30_000  # number of macroparticles
 ng = n - 1_000  # number of ghost particles
+DATA = Path(__file__).parent / "data"
 
-# Define Trackers
+ring = Ring(**ring_properties)
 trackers = {
     "SPM": Tracker(Bunch(**bunch_properties, n=n), ring),
     "SPM+SC": Tracker(Bunch(**bunch_properties, n=n, N=N), ring),
@@ -18,31 +29,34 @@ trackers = {
 }
 
 if __name__ == "__main__":
-    for key, tracker in trackers.items():
-        # Define "Ghost" Particles
-        tracker.UPDATE = False
-        tracker.bunch.w[:ng] = np.zeros(ng)
-        tracker.bunch.tau[:ng] = np.random.choice(
-            np.linspace(0, 1, 300) * tracker.tau_hat, ng
-        )
+    logging.basicConfig(level=logging.INFO)
+    DATA.mkdir(exist_ok=True)
+    rng = np.random.default_rng()
+    frames = range(0, NUM_TURNS, STRIDE)
 
-        # Track Particles
-        data = np.empty((2, NUM_TURNS, n))
+    for key, tracker in trackers.items():
+        bunch = tracker.bunch
+        bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
+        bunch.w[:ng] = 0
+        bunch.tau[:ng] = rng.choice(np.linspace(0, 1, 300) * tracker.tau_hat, ng)
+
+        data = np.empty((2, len(frames), n))
         for turn in range(NUM_TURNS):
             tracker.track()
-            data[:, turn] = tracker.bunch.tau, tracker.bunch.w
+            if turn % STRIDE == 0:
+                data[:, turn // STRIDE] = bunch.tau, bunch.w
 
-        # Clean Distribution
-        data[:, :, tracker.clean(tracker.bunch.tau, tracker.bunch.w)] = np.nan
+        data[:, :, tracker.clean(bunch.tau, bunch.w)] = np.nan
 
-        # Export Data
         np.savez(
-            f"./data/{key}",
+            DATA / key,
             tau=data[0],
             w=data[1],
-            N=tracker.bunch.N,
-            eps=tracker.bunch.eps,
+            N=bunch.N,
+            eps=bunch.eps,
+            stride=STRIDE,
+            ng=ng,
             **ring_properties,
             **bunch_properties,
-            ng=ng,
         )
+        logging.info("%s: wrote %s.npz", key, DATA / key)

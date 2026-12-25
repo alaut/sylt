@@ -1,0 +1,3 @@
+# Matplotlib style of the sylt examples: plt.style.use("sylt.sylt")
+figure.constrained_layout.use: True
+savefig.dpi: 150
