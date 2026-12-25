@@ -170,7 +170,7 @@ class Tracker:
             self.populate_emittance()
 
     def populate_emittance(self):
-        """Draw the transverse invariants of every particle, exponential of mean 2 sig_eps."""
+        """Draw eps_x and eps_y per particle, exponential with mean 2 sig_eps."""
         bunch = self.bunch
         bunch.eps = np.array(
             [
@@ -226,7 +226,7 @@ class Tracker:
         self.bunch.tau = self.bunch.tau + self.T * self.kappa * self.bunch.w
 
     def clean(self, tau=None, w=None):
-        """assign NaN to particle's who's longitudinal position is external to the separatrix"""
+        """Set tau and w to NaN for particles outside the separatrix or the bucket."""
         tau = self.bunch.tau if tau is None else tau
         w = self.bunch.w if w is None else w
 

@@ -5,7 +5,7 @@ from sylt.functions import binomial
 
 
 def oscillator(t, A, omega=0, mu=0, phi=0, lam=0):
-    """return signal for damped oscillator with complex amplitude amp, fundamental omega and decay lam"""
+    """Damped oscillation of amplitude A, angular frequency omega, decay rate lam."""
     return A * np.cos(omega * t + phi) * np.exp(-lam * t) + mu
 
 
@@ -38,9 +38,9 @@ def fit_gaussian(x, Y):
     MU, VAR = moments_array(x, Y)
     AMP = np.max(Y, -1)
     fit = []
-    for y, mu, var, amp in zip(Y, MU, VAR, AMP):
+    for y, mu, var, amp in zip(Y, MU, VAR, AMP, strict=True):
         try:
-            popt, pcov = curve_fit(gauss, x, y, p0=[mu, var, amp])
+            popt, _ = curve_fit(gauss, x, y, p0=[mu, var, amp])
         except (RuntimeError, ValueError):
             popt = [np.nan, np.nan, np.nan]
         fit.append(popt)
@@ -52,10 +52,10 @@ def fit_binomial(x, Y):
     X0, VAR = moments_array(x, Y)
     AMP = np.max(Y, -1)
     fit = []
-    for y, x0, var, amp in zip(Y, X0, VAR, AMP):
+    for y, x0, var, amp in zip(Y, X0, VAR, AMP, strict=True):
         try:
             p0 = [var**0.5, amp, x0]
-            popt, pcov = curve_fit(binomial, x, y, p0=p0)
+            popt, _ = curve_fit(binomial, x, y, p0=p0)
         except (RuntimeError, ValueError):
             popt = [np.nan, np.nan, np.nan]
         fit.append(popt)

@@ -51,7 +51,8 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
                 k=out["exp"]["fit"]["oscillator"]["A"] / mu_sig_tau,
             )
 
-            tracker.show(f"{mode}-start")
+            if show:
+                tracker.show(f"{mode}-start")
 
             turns = np.arange(NUM_TURNS)
             t = turns * tracker.T
@@ -70,7 +71,8 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
                 LAM.append(lam / dt / tracker.bunch.n * N)
             LAM = np.array(LAM)
 
-            tracker.show(f"{mode}-stop")
+            if show:
+                tracker.show(f"{mode}-stop")
 
             out[mode]["fit"] = analyze_bunch_profiles(centers(tau), t, LAM)
 

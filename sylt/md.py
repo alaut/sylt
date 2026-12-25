@@ -6,7 +6,7 @@ def load_md_data(filename, skip_rows=98):
 
     import pandas as pd  # optional dependency: pip install sylt[md]
 
-    with open(filename, "r") as file:
+    with open(filename) as file:
         header = [next(file).strip() for _ in range(skip_rows)]
 
     V_scope = pd.read_csv(filename, header=skip_rows - 1)

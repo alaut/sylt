@@ -11,7 +11,7 @@ def plot_projections(x, y, ax=None, bins=100, hist_height=5):
     """plot projections of x, y distribution on a given axes"""
 
     if ax is None:
-        fig, ax = plt.subplots(constrained_layout=True)
+        _, ax = plt.subplots(constrained_layout=True)
 
     axh, axv = ax.twinx(), ax.twiny()
 
@@ -42,11 +42,11 @@ def plot_phase_space(data, keys, shape=None, title=None):
 
     t = np.linspace(0, 2 * np.pi, 50)
 
-    for ax, (k1, k2) in zip(axes, keys):
+    for ax, (k1, k2) in zip(axes, keys, strict=False):
         x1, x2 = data[k1], data[k2]
         ind = np.isfinite(x1) * np.isfinite(x2)
 
-        tp, (xr, yr), caption = twiss(x1[ind], x2[ind])
+        _, (xr, yr), caption = twiss(x1[ind], x2[ind])
 
         ax.plot(x1[ind], x2[ind], ",")
         ax.plot(xr(t), yr(t))
@@ -77,12 +77,13 @@ def plot_phase_space(data, keys, shape=None, title=None):
     return fig, axes
 
 
-def plot_tune(DATA):
-    """"""
-    fig, ax = plt.subplots(num="tune", constrained_layout=True)
+def plot_tune(DATA, ax=None):
+    """Plot mu = Omega/Omega_s against phi_hat, with the single-particle curves."""
+    if ax is None:
+        _, ax = plt.subplots(num="tune", constrained_layout=True)
 
-    ax.set_ylabel(r"$\mu$")
-    ax.set_xlabel(r"$\hat{\phi}$")
+    ax.set_ylabel(r"$\mu = \Omega/\Omega_s$")
+    ax.set_xlabel(r"$\hat{\phi}$ (rad)")
     ax.set_xlim(0, np.pi)
     ax.set_ylim(0.5, 1.1)
 
@@ -95,6 +96,7 @@ def plot_tune(DATA):
         ax.plot([], [], f"C{i}.", label=key)
 
     ax.legend(loc="upper right")
+    return ax
 
 
 def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=True):
@@ -147,23 +149,14 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
         A, omega, phi = osc["A"], osc["omega"], osc["phi"]
         offset, decay_time = osc["mu"], 1 / osc["lam"]
 
+        base, amp = f"{1e9 * offset:0.3g}", f"{1e9 * A:0.3g}"
+        envelope = rf"\exp(-t/{1e3 * decay_time:0.3g})"
+        carrier = rf"\cos({1e-3 * omega:0.3g}t{phi:+0.3g})"
         series = (
             (r"$L_\tau(t)/4$", fit["binomial"]["sig"], "."),
-            (
-                rf"${1e9 * offset:0.3g}+{1e9 * A:0.3g}\exp(-t/{1e3 * decay_time:0.3g})\cos({1e-3 * omega:0.3g}t{phi:+0.3g})$",
-                signal,
-                "-",
-            ),
-            (
-                rf"${1e9 * offset:0.3g}+{1e9 * A:0.3g}\exp(-t/{1e3 * decay_time:0.3g})$",
-                offset + env,
-                ":",
-            ),
-            (
-                rf"${1e9 * offset:0.3g}-{1e9 * A:0.3g}\exp(-t/{1e3 * decay_time:0.3g})$",
-                offset - env,
-                ":",
-            ),
+            (f"${base}+{amp}{envelope}{carrier}$", signal, "-"),
+            (f"${base}+{amp}{envelope}$", offset + env, ":"),
+            (f"${base}-{amp}{envelope}$", offset - env, ":"),
         )
 
         figs["decay"], ax3 = plt.subplots(constrained_layout=True)
