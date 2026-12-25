@@ -1,17 +1,40 @@
-"""Smoke test of the benchmark driver sylt.sylt.benchmark_bunch_profiles."""
+"""Tests of the benchmark driver sylt.sylt.benchmark_bunch_profiles."""
+
+import functools
 
 import numpy as np
+import pytest
+from numpy.testing import assert_allclose
 
+import sylt.sylt
 from sylt.functions import binomial
-from sylt.sylt import benchmark_bunch_profiles
+from sylt.tracking import Bunch
+
+TAU = np.linspace(-150e-9, 150e-9, 301)
+T = np.linspace(0, 10e-3, 400)
+SIG = 30e-9 + 3e-9 * np.cos(2 * np.pi * 500 * T) * np.exp(-50 * T)
+LAM = np.array([binomial(TAU, s, 2e12) for s in SIG])
 
 
-def test_benchmark_bunch_profiles():
-    """The driver fits measured profiles and tracks a matched bunch."""
-    tau = np.linspace(-150e-9, 150e-9, 301)
-    t = np.linspace(0, 10e-3, 400)
-    sig = 30e-9 + 3e-9 * np.cos(2 * np.pi * 500 * t) * np.exp(-50 * t)
-    lam = np.array([binomial(tau, s, 2e12) for s in sig])
-    out = benchmark_bunch_profiles(tau, t, lam, sig_eps=1e-6, show=False, NUM_TURNS=40)
+def test_benchmark_fits_measured_profiles():
+    """Without tracking, the driver recovers the synthetic bunch-length oscillation."""
+    out = sylt.sylt.benchmark_bunch_profiles(
+        TAU, T, LAM, sig_eps=1e-6, show=False, NUM_TURNS=0
+    )
+    assert set(out) == {"exp"}
+    fit = out["exp"]["fit"]
+    assert_allclose(fit["binomial"]["sig"], SIG, rtol=1e-6)
+    assert_allclose(fit["oscillator"]["omega"], 2 * np.pi * 500, rtol=1e-6)
+
+
+@pytest.mark.slow
+def test_benchmark_tracks_matched_bunch(monkeypatch):
+    """The driver tracks a seeded bunch for 2000 turns and fits its profiles."""
+    monkeypatch.setattr(sylt.sylt, "Bunch", functools.partial(Bunch, seed=0))
+    out = sylt.sylt.benchmark_bunch_profiles(
+        TAU, T, LAM, sig_eps=1e-6, show=False, NUM_TURNS=2_000
+    )
     assert set(out) == {"exp", "SC+TM"}
-    assert np.isfinite(out["SC+TM"]["fit"]["binomial"]["sig"]).all()
+    fit = out["SC+TM"]["fit"]
+    assert np.isfinite(fit["binomial"]["sig"]).all()
+    assert np.isfinite(fit["oscillator"]["omega"])
