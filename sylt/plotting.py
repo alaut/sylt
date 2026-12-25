@@ -1,10 +1,9 @@
 import matplotlib.pyplot as plt
 import scipy.special as sp
 import numpy as np
-import matplotlib.cm as cm
 
 from sylt.analysis import project, twiss
-from sylt.fitting import oscillator, gauss, moments
+from sylt.fitting import oscillator
 from sylt.functions import binomial
 
 
@@ -21,9 +20,6 @@ def plot_projections(x, y, ax=None, bins=100, hist_height=5):
 
     axh.plot(xc, xh, 'k')
     axv.plot(yh, yc, 'k')
-
-    # axh.plot(xc, x_fit, 'k:')
-    # axv.plot(y_fit, yc, 'k:')
 
     axh.set_ylim(0, hist_height*xh.max())
     axv.set_xlim(0, hist_height*yh.max())
@@ -42,13 +38,7 @@ def plot_phase_space(data, keys, shape=None, title=None):
 
     fig, axes = plt.subplots(*shape, constrained_layout=True, num=title)
 
-    try:
-        axes = axes.flatten()
-    except:
-        pass
-
-    if len(keys) == 1:
-        axes = [axes]
+    axes = np.atleast_1d(axes).ravel()
 
     t = np.linspace(0, 2*np.pi, 50)
 
@@ -114,7 +104,6 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
 
         series = (
             (r'$\lambda(\tau)$', lam.T, '-'),
-            # ('gaussian', gauss(tau[:, np.newaxis], **fit['gaussian']), '--'),
             ('binomial', binomial(tau[:, np.newaxis], **fit['binomial']), ':'),
         )
 
@@ -124,13 +113,9 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
         figs['waterfall'], ax1 = plt.subplots(constrained_layout=True)
         for key, y, linespec in series:
             ax1.plot(tau*1e9, 1e3*(t+k*y)[:, ind], linespec)
-            # for i in range(ind.size):
-            #     ax1.plot(tau*1e9, 1e3*(t+k*y)
-            #              [:, ind[i]], linespec, color=cm.jet(i/ind.size))
             ax1.plot([], [], f"k{linespec}", label=key)
         ax1.set_xlabel(r"$\tau$ (ns)")
         ax1.set_ylabel(r"$t$ (ms)")
-        # ax1.set_xlim(1e9*tau.min(), 1e9*tau.max())
         ax1.set_xlim(1e9*np.mean(4*fit['binomial']
                      ['sig'])*np.array([-0.75, 0.75]))
         ax1.legend(loc='upper right')
@@ -160,7 +145,6 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
         offset, decay_time = osc['mu'], 1/osc['lam']
 
         series = (
-            # (r"$\sigma_\tau(t)$", fit['gaussian']['var']**0.5, '.'),
             (r"$L_\tau(t)/4$", fit['binomial']['sig'], '.'),
             (rf"${1e9*offset:0.3g}+{1e9*A:0.3g}\exp(-t/{1e3*decay_time:0.3g})\cos({1e-3*omega:0.3g}t{phi:+0.3g})$", signal, '-'),
             (rf"${1e9*offset:0.3g}+{1e9*A:0.3g}\exp(-t/{1e3*decay_time:0.3g})$",

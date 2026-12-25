@@ -32,7 +32,6 @@ class Bunch:
     E_0 = 938.272e6  # particle rest energy
 
     m: float = 1.1  # binomial exponent of the line density
-    mu_t: int = 1   # parabolic
 
     FROZEN_MEAN: bool=False
     FROZEN_WIDTH: bool=False
@@ -78,7 +77,7 @@ class Bunch:
         dlam = binomial_der(dev, sig=sig, amp=amp, m=self.m)
         return dlam
 
-    def update(self, FIXED_MU=False, FIXED_SIG=False):
+    def update(self):
         """update representative bunch statistics"""
 
         if not self.FROZEN_MEAN:
@@ -151,10 +150,9 @@ class Tracker:
         if self.bunch.eps is None:
             self.populate_emittance()
 
-    def populate_emittance(self, alpha=0):
+    def populate_emittance(self):
+        """Draw the transverse invariants of every particle, exponential of mean 2 sig_eps."""
         bunch = self.bunch
-        ring = self.ring
-
         bunch.eps = np.array([
             np.random.rayleigh(bunch.sig_eps**0.5, bunch.n)**2,
             np.random.rayleigh(bunch.sig_eps**0.5, bunch.n)**2,
@@ -283,7 +281,7 @@ class Tracker:
         C = self.bunch.beta**2*self.bunch.E/self.ring.R*self.ring.gamma_t**2
         return MeV*1e6/C*1e3
 
-    def match(self, sig_tau=None, sig_w=None, k=0):
+    def match(self, sig_tau=None, k=0):
         ring = self.ring
         bunch = self.bunch
 
@@ -291,8 +289,6 @@ class Tracker:
             sig_phi = ring.h*self.omega*sig_tau
             bunch.sig_w = np.sqrt(bunch.q*ring.Vg/(np.abs(self.kappa)*np.pi*ring.h)
                                   * (1-np.cos(sig_phi)))
-        if sig_w is not None:
-            pass
 
         bunch.sig_tau = bunch.sig_tau*(1+k)
         bunch.sig_w = bunch.sig_w*(1-k)

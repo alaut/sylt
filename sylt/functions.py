@@ -3,9 +3,7 @@ import warnings
 import numpy as np
 
 from scipy.special import gamma
-import matplotlib.pyplot as plt
 
-from sylt.tools import centers
 
 
 def parabolic(x, L):

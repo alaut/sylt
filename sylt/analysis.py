@@ -1,11 +1,9 @@
 import numpy as np
 
 
-from sylt.fitting import fit_gaussian, fit_oscillator, fit_binomial, moments
-from sylt.functions import binomial
+from sylt.fitting import fit_gaussian, fit_oscillator, fit_binomial
 from sylt.tools import centers
 
-from scipy.optimize import curve_fit
 
 
 def twiss(x, y):
@@ -72,14 +70,9 @@ def rotated_ellipse(a=1, b=1, theta=0, verbose=False, dx=0, dy=0):
 
 
 def project(x, bins=100):
-    """return domain, hist and gaussian fit of x"""
+    """Return bin centers and normalized histogram of x."""
     h, xe = np.histogram(x, bins, density=True)
     xc = centers(xe)
-
-    # x0, var = moments(xc, h)
-    # popt, pcov = curve_fit(binomial, xc, h, p0=[var**0.5, h.max(), x0, 1])
-    # fit = binomial(xc, *popt)
-    # print("sig{:0.2f}amp{:0.2f}x0{:0.2f}mu{:0.2f}".format(*popt))
     return xc, h
 
 
@@ -100,6 +93,5 @@ def analyze_bunch_profiles(tau, t, lam, show=False):
     """return BLO fit parameters"""
     params_g = fit_gaussian(tau, lam)
     params_b = fit_binomial(tau, lam)
-    # params_o = fit_oscillator(t, params_g['var']**0.5)
     params_o = fit_oscillator(t, params_b['sig'])
     return {'gaussian': params_g, 'oscillator': params_o, 'binomial': params_b}

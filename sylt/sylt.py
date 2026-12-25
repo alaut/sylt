@@ -1,4 +1,3 @@
-import matplotlib.pyplot as plt
 import numpy as np
 
 from sylt.plotting import plot_bunch_profiles
@@ -20,7 +19,7 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
             tau, t, lam, out['exp']['fit'])
 
     if NUM_TURNS > 0:
-        for mode in ['SC+TM']:  # , 'SC']:
+        for mode in ['SC+TM']:
             out[mode] = {}
             eps = None if mode == 'SC+TM' else 0
 
@@ -38,7 +37,6 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
                 sig_eps=sig_eps,
                 eps=eps,
                 FROZEN_MEAN=True,
-                # FUDGE_FACTOR=0.87,
             )
 
             tracker = Tracker(bunch, Ring())
@@ -66,7 +64,6 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
                     tracker.clean()
                     msg = f"{mode}-{turn} of {NUM_TURNS}"
                     print(msg)
-                    # tracker.show(msg)
 
                 lam, _ = np.histogram(tracker.bunch.tau, tau)
                 LAM.append(lam/dt/tracker.bunch.n*N)
