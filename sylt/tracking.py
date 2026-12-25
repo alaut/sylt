@@ -4,6 +4,7 @@ from dataclasses import InitVar, dataclass
 
 import numpy as np
 from scipy.constants import c, value
+from scipy.optimize import brentq
 
 from sylt.functions import binomial_der
 from sylt.geometry import bivariate_binomial
@@ -140,6 +141,28 @@ class Ring:
         warnings.warn("Ring.W is deprecated; use Ring.U", DeprecationWarning, 2)
         return self.U(phi)
 
+    def _saddles(self):
+        """Maxima of U on either side of phi = 0, at pi - 2 vphi_s modulo 2 pi."""
+        phi_p = np.mod(np.pi - 2 * self.vphi_s, 2 * np.pi)
+        return phi_p, phi_p - 2 * np.pi
+
+    def phi_u(self):
+        """Unstable fixed point phi_u that bounds the bucket, the lower maximum of U."""
+        phi_p, phi_m = self._saddles()
+        return phi_p if self.U(phi_p) <= self.U(phi_m) else phi_m
+
+    def turning_point(self, phi_hat):
+        """Phase on the other side of phi = 0 where U equals U(phi_hat)."""
+        phi_p, phi_m = self._saddles()
+        end = phi_m if phi_hat > 0 else phi_p
+
+        def f(phi):
+            return self.U(phi) - self.U(phi_hat)
+
+        if f(end) <= 0:  # open trajectory or the separatrix of a stationary bucket
+            return end
+        return brentq(f, min(0, end), max(0, end), xtol=1e-15)
+
 
 @dataclass
 class Tracker:
@@ -254,10 +277,12 @@ class Tracker:
         return 2 * np.sqrt(sig_u2)
 
     def separatrix(self, phi_hat=None, phi=None):
+        """Return tau and w on the trajectory through (phi_hat, 0), by default phi_u."""
         if phi_hat is None:
-            phi_hat = np.pi - self.ring.vphi_s
+            phi_hat = self.ring.phi_u()
         if phi is None:
-            phi = np.linspace(-phi_hat, phi_hat, 299)
+            ends = sorted([phi_hat, self.ring.turning_point(phi_hat)])
+            phi = np.linspace(*ends, 299)
 
         phi_dot = self.Omega * np.sqrt(
             0j + 2 * (self.ring.U(phi_hat) - self.ring.U(phi))
@@ -301,8 +326,8 @@ class Tracker:
         fig, axes = plot_phase_space(data, keys, (2, 2), f"{title}")
 
         ax = axes.flatten()[-1]
-        for phi_max in [ring.h * self.omega * bunch.sig_tau, np.pi - ring.vphi_s]:
-            xs, ys = self.separatrix(phi_max)
+        for phi_hat in [ring.h * self.omega * bunch.sig_tau, None]:
+            xs, ys = self.separatrix(phi_hat)
             ax.plot(xs * 1e9, +ys.real * 1e-6, "m-")
             ax.plot(xs * 1e9, -ys.real * 1e-6, "m-")
 

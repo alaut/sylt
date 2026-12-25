@@ -129,6 +129,48 @@ def test_space_charge_frequency_shift(make_tracker):
     assert_allclose(ratio, expected, rtol=1e-5)
 
 
+PHI = 0.3  # |vphi_s| of the accelerating and decelerating buckets
+Y2 = np.cos(PHI) - (np.pi / 2 - PHI) * np.sin(PHI)  # bucket height factor [1]
+
+
+@pytest.mark.parametrize(
+    ("vphi_s", "gamma_t", "phi_u", "y2"),
+    [
+        (0, 6.1, np.pi, 1),
+        (PHI, 6.1, np.pi - 2 * PHI, Y2),
+        (-PHI, 6.1, -np.pi + 2 * PHI, Y2),
+        (np.pi - PHI, 2.0, -np.pi + 2 * PHI, Y2),
+        (np.pi + PHI, 2.0, np.pi - 2 * PHI, Y2),
+    ],
+    ids=["stationary", "acc-below", "dec-below", "acc-above", "dec-above"],
+)
+def test_separatrix(make_tracker, vphi_s, gamma_t, phi_u, y2):
+    """The separatrix runs from phi_u = pi - 2 vphi_s (mod 2 pi) to the far turning
+    point at constant H [1, ch. 3], [2], and its height at phi = 0 is
+    w_b^2 = 2 q V_g Y^2 / (pi h |kappa|), Y^2 = cos vphi_s - (pi/2 - vphi_s) sin vphi_s
+    for the accelerating bucket below transition [1, ch. 3]. The other buckets
+    mirror it and share Y.
+    """
+    tracker = make_tracker(ring=Ring(vphi_s=vphi_s, gamma_t=gamma_t))
+    ring, k = tracker.ring, tracker.ring.h * tracker.omega
+    assert_allclose(ring.phi_u(), phi_u, rtol=1e-12)
+
+    tau, w = tracker.separatrix()
+    phi = k * tau
+    assert_allclose(np.abs(phi[[0, -1]] - phi_u).min(), 0, atol=1e-12)
+    assert phi[0] < 0 < phi[-1]
+    assert_allclose(ring.U(phi[[0, -1]]), ring.U(phi_u), rtol=1e-12)
+    H_u = tracker.H(phi_u / k, 0)
+    assert_allclose(tracker.H(tau, w), H_u, rtol=1e-9)
+
+    _, w_0 = tracker.separatrix(phi=np.array([0.0]))
+    w_b = np.sqrt(2 * ring.Vg * y2 / (np.pi * ring.h * abs(tracker.kappa)))
+    assert_allclose(np.abs(w_0), w_b, rtol=1e-12)
+
+    tau, _ = tracker.separatrix(0.5)
+    assert_allclose(ring.U(k * tau[[0, -1]]), ring.U(0.5), rtol=1e-12)
+
+
 def test_clean_removes_particles_outside_separatrix(make_tracker):
     """clean() keeps |w| < w_sep at tau = 0 and drops |tau| > T_s/(2h) [1], [2].
 
