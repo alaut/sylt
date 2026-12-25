@@ -29,12 +29,12 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
             N = np.max(out["exp"]["fit"]["binomial"]["amp"])
             log.info("N = %.3e", N)
 
-            mu_sig_tau = out["exp"]["fit"]["oscillator"]["mu"]
+            mean_sig_tau = out["exp"]["fit"]["oscillator"]["offset"]
 
             bunch = Bunch(
                 E=2.938272e9,
                 sig_w=4e6,
-                sig_tau=mu_sig_tau,
+                sig_tau=mean_sig_tau,
                 n=40_000,
                 N=N,
                 sig_eps=sig_eps,
@@ -47,8 +47,8 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
             tracker.estimate_voltage(Omega=out["exp"]["fit"]["oscillator"]["omega"] / 2)
 
             tracker.match(
-                sig_tau=mu_sig_tau,
-                k=out["exp"]["fit"]["oscillator"]["A"] / mu_sig_tau,
+                sig_tau=mean_sig_tau,
+                k=out["exp"]["fit"]["oscillator"]["A"] / mean_sig_tau,
             )
 
             if show:

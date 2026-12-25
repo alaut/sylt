@@ -1,17 +1,36 @@
+import warnings
+
 import numpy as np
 from scipy.optimize import curve_fit
 
 from sylt.functions import binomial
 
 
-def oscillator(t, A, omega=0, mu=0, phi=0, lam=0):
-    """Damped oscillation of amplitude A, angular frequency omega, decay rate lam."""
-    return A * np.cos(omega * t + phi) * np.exp(-lam * t) + mu
+class _Result(dict):
+    """Fit result that maps deprecated keys to their new names with a warning."""
+
+    def __init__(self, data, aliases):
+        super().__init__(data)
+        self._aliases = aliases
+
+    def __missing__(self, key):
+        if key not in self._aliases:
+            raise KeyError(key)
+        new = self._aliases[key]
+        warnings.warn(
+            f"fit key {key!r} is deprecated; use {new!r}", DeprecationWarning, 2
+        )
+        return self[new]
 
 
-def gauss(x, mu, var, amp=1):
-    """return pdf(x) for gaussian distribution"""
-    dev = x - mu
+def oscillator(t, A, omega=0, offset=0, phi=0, decay_rate=0):
+    """Damped oscillation A cos(omega t + phi) exp(-decay_rate t) + offset."""
+    return A * np.cos(omega * t + phi) * np.exp(-decay_rate * t) + offset
+
+
+def gauss(x, x0, var, amp=1):
+    """Gaussian density of center x0, variance var and integral amp."""
+    dev = x - x0
     f = np.exp(-0.5 * dev * dev / var) / np.sqrt(2 * np.pi * var)
     return amp * f
 
@@ -45,7 +64,7 @@ def fit_gaussian(x, Y):
             popt = [np.nan, np.nan, np.nan]
         fit.append(popt)
     fit = np.array(fit)
-    return {"mu": fit[:, 0], "var": fit[:, 1], "amp": fit[:, 2]}
+    return _Result({"x0": fit[:, 0], "var": fit[:, 1], "amp": fit[:, 2]}, {"mu": "x0"})
 
 
 def fit_binomial(x, Y):
@@ -74,6 +93,15 @@ def fit_oscillator(x, y, omega=None):
         omega = 2 * np.pi * freq[amp == amp.max()][0]
 
     p0 = [np.max(y - y0), omega, y0, 0, 0]
-    (A, omega, mu, phi, lam), _ = curve_fit(oscillator, x, y, p0)
+    (A, omega, offset, phi, decay_rate), _ = curve_fit(oscillator, x, y, p0)
 
-    return {"A": A, "omega": omega, "lam": lam, "phi": phi, "mu": mu}
+    return _Result(
+        {
+            "A": A,
+            "omega": omega,
+            "offset": offset,
+            "phi": phi,
+            "decay_rate": decay_rate,
+        },
+        {"mu": "offset", "lam": "decay_rate"},
+    )

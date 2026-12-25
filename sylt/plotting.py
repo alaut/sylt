@@ -103,7 +103,9 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
     """plot bunch length oscillations from longitudinal profile evolution"""
 
     signal = oscillator(t, **fit["oscillator"])
-    env = oscillator(t, A=fit["oscillator"]["A"], lam=fit["oscillator"]["lam"])
+    env = oscillator(
+        t, A=fit["oscillator"]["A"], decay_rate=fit["oscillator"]["decay_rate"]
+    )
     N = np.sum(np.gradient(tau) * lam, -1)
 
     figs = {}
@@ -135,19 +137,19 @@ def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=Tr
         ax2.set_xlabel(r"$t$ (ms)")
         figs["contour"].colorbar(pcm, ax=ax2, label=r"$\lambda(\tau)$ (ns$^{-1}$)")
         ax2.plot(
-            1e3 * t, 1e9 * fit["gaussian"]["mu"], "k-", label=r"$\mu_{\sigma_\tau}(t)$"
+            1e3 * t, 1e9 * fit["gaussian"]["x0"], "k-", label=r"$\langle\tau\rangle(t)$"
         )
         ax2.annotate(f"$<N>$:{np.mean(N):0.2e}", xy=(0, 0), xycoords="axes fraction")
 
         ax2.set_ylim(
-            1e9 * (np.mean(fit["gaussian"]["mu"] + 3 * fit["gaussian"]["var"] ** 0.5)),
-            1e9 * (np.mean(fit["gaussian"]["mu"] - 3 * fit["gaussian"]["var"] ** 0.5)),
+            1e9 * (np.mean(fit["gaussian"]["x0"] + 3 * fit["gaussian"]["var"] ** 0.5)),
+            1e9 * (np.mean(fit["gaussian"]["x0"] - 3 * fit["gaussian"]["var"] ** 0.5)),
         )
 
     if decay:
         osc = fit["oscillator"]
         A, omega, phi = osc["A"], osc["omega"], osc["phi"]
-        offset, decay_time = osc["mu"], 1 / osc["lam"]
+        offset, decay_time = osc["offset"], 1 / osc["decay_rate"]
 
         base, amp = f"{1e9 * offset:0.3g}", f"{1e9 * A:0.3g}"
         envelope = rf"\exp(-t/{1e3 * decay_time:0.3g})"

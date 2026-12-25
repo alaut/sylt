@@ -281,11 +281,11 @@ def test_frozen_moments(make_tracker):
     bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
     bunch.tau = bunch.tau + 5e-9
     bunch.update()
-    assert (bunch.mu_tau, bunch.sig_tau) == (0, 30e-9)
+    assert (bunch.mean_tau, bunch.sig_tau) == (0, 30e-9)
     bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = False
     bunch.update()
     assert_allclose(
-        [bunch.mu_tau, bunch.sig_tau], [bunch.tau.mean(), bunch.tau.std()], rtol=1e-12
+        [bunch.mean_tau, bunch.sig_tau], [bunch.tau.mean(), bunch.tau.std()], rtol=1e-12
     )
 
 
@@ -306,3 +306,15 @@ def test_deprecated_bunch_exponent(make_tracker):
     with pytest.warns(DeprecationWarning, match="mu_l"):
         tracker = make_tracker(mu_l=1.5)
     assert tracker.bunch.m == 1.5
+
+
+def test_deprecated_centroid_names(make_tracker):
+    """Bunch.mu_tau and Bunch.mu_w warn and alias mean_tau and mean_w."""
+    bunch = make_tracker().bunch
+    with pytest.warns(DeprecationWarning, match="mu_tau"):
+        bunch.mu_tau = 1e-9
+    with pytest.warns(DeprecationWarning, match="mu_w"):
+        bunch.mu_w = 2e3
+    assert (bunch.mean_tau, bunch.mean_w) == (1e-9, 2e3)
+    with pytest.warns(DeprecationWarning, match="mu_tau"):
+        assert bunch.mu_tau == 1e-9

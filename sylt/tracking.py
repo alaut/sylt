@@ -28,8 +28,8 @@ class Bunch:
 
     eps: float = 0  # assume particle emittance is zero
 
-    mu_w: float = 0  # center relative energy
-    mu_tau: float = 0  # center relative time
+    mean_w: float = 0  # centroid <w> of the energy deviation
+    mean_tau: float = 0  # centroid <tau> of the time deviation
 
     q: int = 1  # particle charge
     E_0 = 938.272e6  # particle rest energy
@@ -59,6 +59,28 @@ class Bunch:
         self.gamma = self.E / self.E_0
         self.beta = np.sqrt(1 - self.gamma**-2)
 
+    @property
+    def mu_w(self):
+        """Deprecated name of mean_w."""
+        warnings.warn("Bunch.mu_w is deprecated; use mean_w", DeprecationWarning, 2)
+        return self.mean_w
+
+    @mu_w.setter
+    def mu_w(self, value):
+        warnings.warn("Bunch.mu_w is deprecated; use mean_w", DeprecationWarning, 2)
+        self.mean_w = value
+
+    @property
+    def mu_tau(self):
+        """Deprecated name of mean_tau."""
+        warnings.warn("Bunch.mu_tau is deprecated; use mean_tau", DeprecationWarning, 2)
+        return self.mean_tau
+
+    @mu_tau.setter
+    def mu_tau(self, value):
+        warnings.warn("Bunch.mu_tau is deprecated; use mean_tau", DeprecationWarning, 2)
+        self.mean_tau = value
+
     def sample(self):
         """Draw tau and w from the binomial distribution of widths sig_tau, sig_w."""
         self.tau, self.w = bivariate_binomial(
@@ -79,7 +101,7 @@ class Bunch:
 
     def derivative(self):
         """compute analytic particle distribution derivative"""
-        dev = self.tau - self.mu_tau
+        dev = self.tau - self.mean_tau
         sig = self.sig_tau * self.FUDGE_FACTOR
         amp = self.N / self.FUDGE_FACTOR
         dlam = binomial_der(dev, sig=sig, amp=amp, m=self.m)
@@ -89,8 +111,8 @@ class Bunch:
         """update representative bunch statistics"""
 
         if not self.FROZEN_MEAN:
-            self.mu_w = np.nanmean(self.w)
-            self.mu_tau = np.nanmean(self.tau)
+            self.mean_w = np.nanmean(self.w)
+            self.mean_tau = np.nanmean(self.tau)
 
         if not self.FROZEN_WIDTH:
             self.sig_w = np.nanstd(self.w)
