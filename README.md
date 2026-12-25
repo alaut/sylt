@@ -4,7 +4,7 @@ sylt (**SY**nchrotron **L**ongitudinal **T**racker) tracks macroparticles turn b
 
 ## Model
 
-Each call of `Tracker.track()` applies an energy kick at the RF gap and a drift around the ring [3]:
+Each call of `Tracker.track()` applies the one-turn map (1), an energy kick at the RF gap followed by a drift around the ring [3]:
 
 $$
 \begin{aligned}
@@ -14,21 +14,21 @@ w_{i+1} &= w_i + q\left[V_{rf}(\tau_i) + V_{sc}(\tau_i)\right]\\
 \tag{1}
 $$
 
-where $i$ counts turns, $\kappa = \eta/(\beta_s^2E_s)$, $\eta = 1/\gamma_t^2 - 1/\gamma_s^2$ and $T_s = 2\pi R/(\beta_sc)$. Energies are in electronvolts, so $q$ is the charge number. The RF voltage relative to the synchronous particle is
+where $i$ counts turns, $\kappa = \eta/(\beta_s^2E_s)$, $\eta = 1/\gamma_t^2 - 1/\gamma_s^2$ and $T_s = 2\pi R/(\beta_sc)$. Energies are in electronvolts, so $q$ is the charge number. Equation (2) gives the RF voltage relative to the synchronous particle:
 
 $$
 V_{rf}(\tau) = V_g\left[\sin(h\omega_s\tau + \varphi_s) - \sin\varphi_s\right] .
 \tag{2}
 $$
 
-The space-charge voltage follows from a binomial line density $\lambda(\tau)$ of exponent $m$, bunch population $N_b$, centroid $\langle\tau\rangle$ and rms length $\sigma_\tau$ [4]:
+Equation (3) gives the space-charge voltage of a binomial line density $\lambda(\tau)$ of exponent $m$, bunch population $N_b$, centroid $\langle\tau\rangle$ and rms length $\sigma_\tau$ [4]:
 
 $$
 V_{sc}(\tau) = \frac{\bar{g}Z_0}{\beta_s\gamma_s^2\omega_s}\,\frac{d\lambda}{d\tau} .
 \tag{3}
 $$
 
-The geometry factor of each particle averages over its betatron motion [5]:
+Equation (4) gives the geometry factor in (3), averaged over the betatron motion of each particle [5]:
 
 $$
 \bar{g} = \frac{1}{2} + \ln\frac{b}{a} - \frac{\overline{r^2}}{2a^2}, \qquad
@@ -36,7 +36,7 @@ $$
 \tag{4}
 $$
 
-where $\epsilon_x$ and $\epsilon_y$ are the betatron invariants of the particle, $\delta$ its momentum deviation and $b$ the geometric mean of the two pipe half-apertures. The radius of the equivalent uniform beam [1] is
+where $\epsilon_x$ and $\epsilon_y$ are the betatron invariants of the particle, $\delta$ its momentum deviation and $b$ the geometric mean of the two pipe half-apertures. Equation (5) gives the radius of the equivalent uniform beam [1]:
 
 $$
 a = 2\sqrt{\sigma_x\sigma_y}, \qquad
