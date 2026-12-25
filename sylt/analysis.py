@@ -84,10 +84,14 @@ def project(x, bins=100):
 
 
 def compute_synchrotron_frequency(tau, T):
-    """given .npz data, compute fft along phase coordiant and estimate synchrotron frequency"""
-    amp = np.fft.rfft(tau, axis=0)
+    """Return the amplitude and the frequency of the largest FFT peak of tau.
+
+    tau has shape (turns, particles) and T is the revolution period. The peak
+    search uses the FFT magnitude and excludes the zero-frequency bin.
+    """
+    amp = np.abs(np.fft.rfft(tau, axis=0))
     freq = np.fft.rfftfreq(n=tau.shape[0], d=T)
-    f = freq[np.argmax(amp, axis=0)]
+    f = freq[1 + np.argmax(amp[1:], axis=0)]
     tau_hat = np.max(tau, axis=0)
     return tau_hat, f
 
