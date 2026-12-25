@@ -1,9 +1,18 @@
 import numpy as np
+from numpy.typing import NDArray
 
 from sylt.functions import _exponent
 
 
-def bivariate_binomial(a, b, n, m=1, *, mu=None, rng=None):
+def bivariate_binomial(
+    a: float,
+    b: float,
+    n: int,
+    m: float = 1,
+    *,
+    mu: float | None = None,
+    rng: int | np.random.Generator | None = None,
+) -> tuple[NDArray, NDArray]:
     """Sample n points whose x and y projections are binomial of exponent m.
 
     The density is proportional to (1 - rho^2/rho_hat^2)^(m - 1/2) with

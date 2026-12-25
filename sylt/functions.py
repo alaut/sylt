@@ -3,16 +3,19 @@ import warnings
 
 import numpy as np
 import torch
+from numpy.typing import ArrayLike, NDArray
 from scipy.special import gamma
 
 
-def parabolic(x, L):
+def parabolic(x: NDArray, L: float) -> NDArray:
+    """Parabolic density of full length L and unit integral, zero for |x| > L/2."""
     y = 3 / (2 * L) * (1 - 4 * x**2 / L**2)
     y[np.abs(x) > L / 2] = 0
     return y
 
 
-def gaussian(dev, var):
+def gaussian(dev: ArrayLike, var: float) -> NDArray:
+    """Normal density of variance var at the deviation dev from the mean."""
     return np.exp(-1 / 2 * dev * dev / var) / np.sqrt(2 * np.pi * var)
 
 
@@ -24,7 +27,15 @@ def _exponent(m, mu):
     return mu
 
 
-def binomial(x, sig=1, amp=1, x0=0, m=1.1, *, mu=None):
+def binomial(
+    x: NDArray,
+    sig: float = 1,
+    amp: float = 1,
+    x0: float = 0,
+    m: float = 1.1,
+    *,
+    mu: float | None = None,
+) -> NDArray:
     """Binomial density of exponent m, rms width sig, integral amp, center x0.
 
     Equals amp * scipy.stats.beta.pdf(x, m + 1, m + 1, x0 - L/2, L), which is 3x slower.
@@ -44,7 +55,15 @@ def binomial(x, sig=1, amp=1, x0=0, m=1.1, *, mu=None):
     return y.real
 
 
-def binomial_der(x, sig=1, amp=1, x0=0, m=1.1, *, mu=None):
+def binomial_der(
+    x: ArrayLike | torch.Tensor,
+    sig: float | torch.Tensor = 1,
+    amp: float = 1,
+    x0: float | torch.Tensor = 0,
+    m: float = 1.1,
+    *,
+    mu: float | None = None,
+) -> NDArray | torch.Tensor:
     """Derivative with respect to x of binomial(x, sig, amp, x0, m).
 
     A torch tensor x gives a tensor on its device; any other x gives an ndarray.

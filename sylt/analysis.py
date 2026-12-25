@@ -1,6 +1,8 @@
 import logging
+from collections.abc import Callable
 
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
 from sylt.fitting import fit_binomial, fit_gaussian, fit_oscillator
 from sylt.tools import centers
@@ -8,8 +10,16 @@ from sylt.tools import centers
 log = logging.getLogger(__name__)
 
 
-def twiss(x, y):
-    """return twiss parameters and phase-space ellipse for bivariate distribution"""
+Curve = Callable[[ArrayLike], NDArray]
+
+
+def twiss(
+    x: ArrayLike, y: ArrayLike
+) -> tuple[dict[str, float], tuple[Curve, Curve], str]:
+    """Return the Twiss parameters of the sample (x, y), its rms ellipse and a caption.
+
+    The emittance is sqrt(det C) of the covariance matrix C.
+    """
 
     cov = np.cov(x, y)
     eps = np.sqrt(np.linalg.det(cov))
@@ -42,9 +52,11 @@ def twiss(x, y):
     return twiss_parameters, ellipse, caption
 
 
-def covariance_ellipse(cov):
-    """return ellipse parameters a, b, theta from covariance matrix
-    https://cookierobotics.com/007/"""
+def covariance_ellipse(cov: NDArray) -> dict[str, float]:
+    """Return the semi-axes a, b and the tilt theta of the 1-sigma ellipse of cov.
+
+    a^2 and b^2 are the eigenvalues of the 2x2 covariance matrix cov.
+    """
 
     a, b, c = cov[0, 0], cov[0, 1], cov[1, 1]
 
@@ -56,9 +68,15 @@ def covariance_ellipse(cov):
     return {"a": lam_1**0.5, "b": lam_2**0.5, "theta": theta}
 
 
-def rotated_ellipse(a=1, b=1, theta=0, verbose=False, dx=0, dy=0):
-    """return x(t), y(t) for rotated ellipse(a, b, theta)
-    https://en.wikipedia.org/wiki/Ellipse"""
+def rotated_ellipse(
+    a: float = 1,
+    b: float = 1,
+    theta: float = 0,
+    verbose: bool = False,
+    dx: float = 0,
+    dy: float = 0,
+) -> tuple[Curve, Curve]:
+    """Return x(t), y(t) of the ellipse (a, b, theta) centered on (dx, dy)."""
 
     if verbose:
         log.info(
@@ -79,14 +97,14 @@ def rotated_ellipse(a=1, b=1, theta=0, verbose=False, dx=0, dy=0):
     return x, y
 
 
-def project(x, bins=100):
+def project(x: ArrayLike, bins: int = 100) -> tuple[NDArray, NDArray]:
     """Return bin centers and normalized histogram of x."""
     h, xe = np.histogram(x, bins, density=True)
     xc = centers(xe)
     return xc, h
 
 
-def compute_synchrotron_frequency(tau, T):
+def compute_synchrotron_frequency(tau: NDArray, T: float) -> tuple[NDArray, NDArray]:
     """Return the amplitude and the frequency of the largest FFT peak of tau.
 
     tau has shape (turns, particles) and T is the revolution period. The peak
@@ -99,7 +117,9 @@ def compute_synchrotron_frequency(tau, T):
     return tau_hat, f
 
 
-def analyze_bunch_profiles(tau, t, lam):
+def analyze_bunch_profiles(
+    tau: NDArray, t: NDArray, lam: NDArray
+) -> dict[str, dict[str, NDArray]]:
     """Fit each profile and the oscillation of its binomial rms length."""
     params_g = fit_gaussian(tau, lam)
     params_b = fit_binomial(tau, lam)

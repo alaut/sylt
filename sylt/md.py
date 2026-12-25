@@ -1,9 +1,15 @@
+import os
+from typing import Any
+
 import numpy as np
 from scipy.constants import eV
 
 
-def load_md_data(filename, skip_rows=98):
-    """load & parse md data files and return tau, turn, V arrays"""
+def load_md_data(filename: str | os.PathLike, skip_rows: int = 98) -> dict[str, Any]:
+    """Parse a machine-development profile file: header fields, tau, turns and V.
+
+    V has shape (frames, bins); E0 is in joules and tau in seconds.
+    """
 
     import pandas as pd  # optional dependency: pip install sylt[md]
 

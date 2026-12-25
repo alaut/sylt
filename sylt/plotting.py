@@ -1,6 +1,11 @@
+from collections.abc import Mapping, Sequence
+
 import matplotlib.pyplot as plt
 import numpy as np
 import scipy.special as sp
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+from numpy.typing import ArrayLike, NDArray
 from scipy.constants import kilo, milli, nano
 
 from sylt.analysis import project, twiss
@@ -8,7 +13,13 @@ from sylt.fitting import oscillator
 from sylt.functions import binomial
 
 
-def plot_projections(x, y, ax=None, bins=100, hist_height=5):
+def plot_projections(
+    x: ArrayLike,
+    y: ArrayLike,
+    ax: Axes | None = None,
+    bins: int = 100,
+    hist_height: float = 5,
+) -> tuple[Axes, Axes]:
     """Draw the histograms of x and y on twin axes of ax; return the twins."""
 
     if ax is None:
@@ -31,7 +42,13 @@ def plot_projections(x, y, ax=None, bins=100, hist_height=5):
     return axh, axv
 
 
-def plot_phase_space(data, keys, shape=None, title=None, axes=None):
+def plot_phase_space(
+    data: Mapping[str, NDArray],
+    keys: Sequence[Sequence[str]],
+    shape: Sequence[int] | None = None,
+    title: str | None = None,
+    axes: NDArray | Sequence[Axes] | None = None,
+) -> tuple[Figure, NDArray]:
     """Scatter each key pair of data with its rms ellipse; return figure and axes."""
     if axes is None:
         if shape is None:
@@ -77,7 +94,9 @@ def plot_phase_space(data, keys, shape=None, title=None, axes=None):
     return fig, axes
 
 
-def plot_tune(DATA, ax=None):
+def plot_tune(
+    DATA: Mapping[str, Mapping[str, NDArray]], ax: Axes | None = None
+) -> Axes:
     """Plot mu = Omega/Omega_s against phi_hat, with the single-particle curves."""
     if ax is None:
         _, ax = plt.subplots(num="tune", constrained_layout=True)
@@ -99,7 +118,9 @@ def plot_tune(DATA, ax=None):
     return ax
 
 
-def plot_waterfall(tau, t, lam, fit, ax=None):
+def plot_waterfall(
+    tau: NDArray, t: NDArray, lam: NDArray, fit: Mapping, ax: Axes | None = None
+) -> Axes:
     """Plot the measured profiles and their binomial fits, offset by time t."""
     if ax is None:
         _, ax = plt.subplots(constrained_layout=True)
@@ -119,7 +140,9 @@ def plot_waterfall(tau, t, lam, fit, ax=None):
     return ax
 
 
-def plot_contour(tau, t, lam, fit, ax=None):
+def plot_contour(
+    tau: NDArray, t: NDArray, lam: NDArray, fit: Mapping, ax: Axes | None = None
+) -> Axes:
     """Plot the profiles lam(t, tau) as a color map with the centroid <tau>(t)."""
     if ax is None:
         _, ax = plt.subplots(constrained_layout=True)
@@ -139,7 +162,7 @@ def plot_contour(tau, t, lam, fit, ax=None):
     return ax
 
 
-def plot_decay(t, fit, ax=None):
+def plot_decay(t: NDArray, fit: Mapping, ax: Axes | None = None) -> Axes:
     """Plot the fitted rms bunch length sigma_tau(t) and its damped oscillation."""
     if ax is None:
         _, ax = plt.subplots(constrained_layout=True)
@@ -167,7 +190,15 @@ def plot_decay(t, fit, ax=None):
     return ax
 
 
-def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=True):
+def plot_bunch_profiles(
+    tau: NDArray,
+    t: NDArray,
+    lam: NDArray,
+    fit: Mapping,
+    waterfall: bool = True,
+    contour: bool = True,
+    decay: bool = True,
+) -> dict[str, Figure]:
     """Return a dict of new figures from plot_waterfall, plot_contour, plot_decay."""
     figs = {}
     if waterfall:

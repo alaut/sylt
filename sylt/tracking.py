@@ -6,6 +6,8 @@ from typing import ClassVar
 
 import numpy as np
 import torch
+from matplotlib.figure import Figure
+from numpy.typing import ArrayLike, NDArray
 from scipy.constants import c, e, eV, kilo, mega, milli, nano, physical_constants, value
 from scipy.optimize import brentq
 
@@ -21,15 +23,17 @@ Z_0 = value("characteristic impedance of vacuum")
 
 @dataclass
 class Bunch:
+    """Macroparticles (tau, w) of one bunch, its moments and betatron invariants."""
+
     E: float  # total energy E_s of the synchronous particle (J)
     sig_tau: float = 30 * nano  # rms bunch length (s)
     sig_w: float = 4 * mega * eV  # rms energy spread (J)
     n: int = 40_000  # macroparticle number (~0.5% error)
 
-    N: float = 0  # bunch intensity
-    sig_eps: float = np.nan  # width emittance
+    N: float = 0  # bunch population N_b
+    sig_eps: float = np.nan  # rms transverse emittance eps_rms (m rad)
 
-    eps: float = 0  # assume particle emittance is zero
+    eps: NDArray | float | None = 0  # betatron invariants (m rad); None: draw them
 
     mean_w: float = 0  # centroid <w> of the energy deviation
     mean_tau: float = 0  # centroid <tau> of the time deviation
@@ -63,28 +67,28 @@ class Bunch:
         self.beta = np.sqrt(1 - self.gamma**-2)
 
     @property
-    def mu_w(self):
+    def mu_w(self) -> float:
         """Deprecated name of mean_w."""
         warnings.warn("Bunch.mu_w is deprecated; use mean_w", DeprecationWarning, 2)
         return self.mean_w
 
     @mu_w.setter
-    def mu_w(self, value):
+    def mu_w(self, value: float) -> None:
         warnings.warn("Bunch.mu_w is deprecated; use mean_w", DeprecationWarning, 2)
         self.mean_w = value
 
     @property
-    def mu_tau(self):
+    def mu_tau(self) -> float:
         """Deprecated name of mean_tau."""
         warnings.warn("Bunch.mu_tau is deprecated; use mean_tau", DeprecationWarning, 2)
         return self.mean_tau
 
     @mu_tau.setter
-    def mu_tau(self, value):
+    def mu_tau(self, value: float) -> None:
         warnings.warn("Bunch.mu_tau is deprecated; use mean_tau", DeprecationWarning, 2)
         self.mean_tau = value
 
-    def sample(self):
+    def sample(self) -> None:
         """Draw tau and w from the binomial distribution of widths sig_tau, sig_w."""
         self.tau, self.w = bivariate_binomial(
             a=self.sig_tau,
@@ -94,15 +98,20 @@ class Bunch:
             rng=self.rng,
         )
 
-    def delta(self):
-        """return particle momentum spread"""
+    def delta(self) -> NDArray:
+        """Momentum deviation delta = w/(beta^2 E) of each particle."""
         return self.w / (self.beta**2 * self.E)
 
-    def sig_delta(self):
-        """return rms momentum spread"""
+    def sig_delta(self) -> float:
+        """Rms momentum deviation sigma_delta = sigma_w/(beta^2 E)."""
         return self.sig_w / (self.beta**2 * self.E)
 
-    def derivative(self, tau=None, mean_tau=None, sig_tau=None):
+    def derivative(
+        self,
+        tau: NDArray | torch.Tensor | None = None,
+        mean_tau: float | torch.Tensor | None = None,
+        sig_tau: float | torch.Tensor | None = None,
+    ) -> NDArray | torch.Tensor:
         """Slope dN/dtau of the binomial profile of N_b particles at tau.
 
         The arguments default to the bunch state; tensors give a tensor.
@@ -114,7 +123,7 @@ class Bunch:
         amp = self.N / self.FUDGE_FACTOR
         return binomial_der(tau - mean_tau, sig=sig, amp=amp, m=self.m)
 
-    def update(self):
+    def update(self) -> None:
         """Set the centroids and rms widths from the particles not lost."""
         alive = _alive(self.tau, self.w)
         tau, w = self.tau[alive], self.w[alive]
@@ -185,42 +194,45 @@ def _column(value):
 
 @dataclass(frozen=True, eq=False)
 class Ring:
-    R: float = 100
-    h: int = 8
+    """Machine parameters; the optics become column vectors, one row per plane."""
+
+    R: float = 100  # mean radius (m)
+    h: int = 8  # harmonic number
     Vg: float = 80 * kilo  # RF voltage (V)
-    gamma_t: float = 6.1
+    gamma_t: float = 6.1  # transition Lorentz factor
 
     beta: float | tuple[float, float] = (17, 17)  # average beta functions (m)
     beta_p: float | tuple[float, float] = (0, 0)  # beta function slopes
     D: float | tuple[float, float] = (2.66, 0)  # average dispersion (m)
     b: float | tuple[float, float] = (73 * milli, 35 * milli)  # half-apertures (m)
 
-    vphi_s: float = 0
+    vphi_s: float = 0  # synchronous phase (rad)
 
     def __post_init__(self):
         for name in ("beta", "beta_p", "D", "b"):
             object.__setattr__(self, name, _column(getattr(self, name)))
 
     @property
-    def alpha(self):
+    def alpha(self) -> NDArray:
         """Twiss alpha = -beta'/2 per plane."""
         return -0.5 * self.beta_p
 
     @property
-    def gamma(self):
+    def gamma(self) -> NDArray:
         """Twiss gamma = (1 + alpha^2)/beta per plane."""
         return (1 + self.alpha**2) / self.beta
 
-    def G(self, phi):
+    def G(self, phi: ArrayLike) -> NDArray:
+        """Potential cos(vphi_s) - cos(phi + vphi_s) - phi sin(vphi_s) of (2)."""
         return (
             np.cos(self.vphi_s) - np.cos(phi + self.vphi_s) - phi * np.sin(self.vphi_s)
         )
 
-    def U(self, phi):
+    def U(self, phi: ArrayLike) -> NDArray:
         """Normalized potential U = G/cos(vphi_s)."""
         return self.G(phi) / np.cos(self.vphi_s)
 
-    def W(self, phi):
+    def W(self, phi: ArrayLike) -> NDArray:
         """Deprecated name of U."""
         warnings.warn("Ring.W is deprecated; use Ring.U", DeprecationWarning, 2)
         return self.U(phi)
@@ -230,12 +242,12 @@ class Ring:
         phi_p = np.mod(np.pi - 2 * self.vphi_s, 2 * np.pi)
         return phi_p, phi_p - 2 * np.pi
 
-    def phi_u(self):
+    def phi_u(self) -> float:
         """Unstable fixed point phi_u that bounds the bucket, the lower maximum of U."""
         phi_p, phi_m = self._saddles()
         return phi_p if self.U(phi_p) <= self.U(phi_m) else phi_m
 
-    def turning_point(self, phi_hat):
+    def turning_point(self, phi_hat: float) -> float:
         """Phase on the other side of phi = 0 where U equals U(phi_hat)."""
         phi_p, phi_m = self._saddles()
         end = phi_m if phi_hat > 0 else phi_p
@@ -250,6 +262,8 @@ class Ring:
 
 @dataclass
 class Tracker:
+    """One-turn map (1) of a bunch in a ring, with space charge (3) when N > 0."""
+
     bunch: Bunch
     ring: Ring
     device: torch.device | str | None = None  # None: NumPy for small bunches
@@ -298,7 +312,7 @@ class Tracker:
             return np.asarray(x, dtype=float)
         return torch.as_tensor(x, dtype=torch.float64, device=self.device)
 
-    def populate_emittance(self):
+    def populate_emittance(self) -> None:
         """Draw eps_x and eps_y per particle, exponential with mean 2 sig_eps."""
         bunch = self.bunch
         bunch.eps = np.array(
@@ -308,23 +322,27 @@ class Tracker:
             ]
         )
 
-    def H(self, tau, w):
-        """return particle hamiltonion"""
+    def H(self, tau: ArrayLike, w: ArrayLike) -> NDArray:
+        """Hamiltonian of the one-turn map (1) without space charge."""
         phi = self.ring.h * self.omega * tau
         return 0.5 * self.kappa * w * w - self.bunch.q * e * self.ring.Vg / (
             2 * np.pi * self.ring.h
         ) * self.ring.G(phi)
 
-    def V_RF(self):
+    def V_RF(self) -> NDArray:
         """RF voltage (2) at the particle delays, as an ndarray."""
         return _numpy(self._v_rf(self._array(self.bunch.tau)))
 
-    def V_W(self, ImZ_n, dlam=None):
+    def V_W(
+        self,
+        ImZ_n: ArrayLike | torch.Tensor,
+        dlam: NDArray | torch.Tensor | None = None,
+    ) -> NDArray | torch.Tensor:
         """Voltage -(q e / omega_s) Im(Z/n) dN/dtau of the bunch charge."""
         dlam = self.bunch.derivative() if dlam is None else dlam
         return -self.bunch.q * e / self.omega * ImZ_n * dlam
 
-    def V_SC(self):
+    def V_SC(self) -> NDArray:
         """Space-charge voltage (3) at the particle delays, as an ndarray."""
         bunch = self.bunch
         tau, w = self._array(bunch.tau), self._array(bunch.w)
@@ -385,7 +403,7 @@ class Tracker:
             bunch.tau[part], bunch.w[part] = tau, w
         bunch.mean_tau, bunch.sig_tau, bunch.mean_w, bunch.sig_w = moments
 
-    def clean(self, tau=None, w=None):
+    def clean(self, tau: NDArray | None = None, w: NDArray | None = None) -> NDArray:
         """Set tau and w to NaN for particles outside the separatrix or the bucket."""
         tau = self.bunch.tau if tau is None else tau
         w = self.bunch.w if w is None else w
@@ -399,13 +417,15 @@ class Tracker:
 
         return lost
 
-    def a(self):
+    def a(self) -> NDArray:
         """Per-plane radii 2 sigma_u of the equivalent uniform beam, (5) in README."""
         return _radii(
             self.ring.beta, self.ring.D, self.bunch.sig_eps, self.bunch.sig_delta()
         )
 
-    def separatrix(self, phi_hat=None, phi=None):
+    def separatrix(
+        self, phi_hat: float | None = None, phi: NDArray | None = None
+    ) -> tuple[NDArray, NDArray]:
         """Return tau and w on the trajectory through (phi_hat, 0), by default phi_u."""
         if phi_hat is None:
             phi_hat = self.ring.phi_u()
@@ -420,7 +440,9 @@ class Tracker:
         w = tau_dot / self.kappa
         return phi / (self.ring.h * self.omega), w.real
 
-    def show(self, title="distribution", alpha=0, axes=None):
+    def show(
+        self, title: str = "distribution", alpha: float = 0, axes: NDArray | None = None
+    ) -> tuple[Figure, NDArray]:
         """Plot x-x', y-y', x-y and tau-w with the separatrix; return fig, axes."""
 
         ring = self.ring
@@ -476,7 +498,11 @@ class Tracker:
 
         return fig, axes
 
-    def match(self, sig_tau=None, k=0):
+    def match(self, sig_tau: float | None = None, k: float = 0) -> None:
+        """Match sigma_w to sig_tau in the RF bucket [3], then resample the bunch.
+
+        The mismatch k scales sigma_tau by 1 + k and sigma_w by 1 - k.
+        """
         ring = self.ring
         bunch = self.bunch
 
@@ -502,8 +528,8 @@ class Tracker:
             bunch.sig_w / (mega * eV),
         )
 
-    def estimate_voltage(self, Omega):
-        """estimate effective voltage given observed synchrotron frequency"""
+    def estimate_voltage(self, Omega: float) -> None:
+        """Set Ring.Vg to the voltage whose small-amplitude Omega_s equals Omega."""
         ring = self.ring
         bunch = self.bunch
         V_eff = -((Omega * self.T) ** 2) / (

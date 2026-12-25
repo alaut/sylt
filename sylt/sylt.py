@@ -1,6 +1,7 @@
 import logging
 
 import numpy as np
+from numpy.typing import NDArray
 from scipy.constants import eV, giga, mega
 
 from sylt.analysis import analyze_bunch_profiles
@@ -10,7 +11,9 @@ from sylt.tracking import Bunch, Ring, Tracker
 log = logging.getLogger(__name__)
 
 
-def benchmark_bunch_profiles(tau, t, lam, sig_eps, NUM_TURNS=12_000):
+def benchmark_bunch_profiles(
+    tau: NDArray, t: NDArray, lam: NDArray, sig_eps: float, NUM_TURNS: int = 12_000
+) -> dict[str, dict]:
     """Fit measured profiles and, for NUM_TURNS > 0, track and fit a matched bunch.
 
     Each entry of the result holds the profiles tau, t, lam and their fit; the
