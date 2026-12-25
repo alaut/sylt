@@ -1,3 +1,4 @@
+import logging
 import warnings
 from dataclasses import InitVar, dataclass
 
@@ -7,6 +8,8 @@ from scipy.constants import c, value
 from sylt.functions import binomial_der
 from sylt.geometry import bivariate_binomial
 from sylt.plotting import plot_phase_space
+
+log = logging.getLogger(__name__)
 
 e = value("elementary charge")
 Z_0 = value("characteristic impedance of vacuum")
@@ -335,27 +338,29 @@ class Tracker:
         bunch.sig_w = bunch.sig_w * (1 - k)
         bunch.sample()
 
-        text = [
-            f"matching k={k:0.2f}",
-            f"sig_tau: {bunch.sig_tau * 1e9:0.2f} ns",
-            f"sig_w: {bunch.sig_w * 1e-6:0.2f} MeV",
-            "",
-        ]
-        print("\n".join(text))
+        log.info(
+            "matched with k = %.2f: sig_tau = %.2f ns, sig_w = %.2f MeV",
+            k,
+            bunch.sig_tau * 1e9,
+            bunch.sig_w * 1e-6,
+        )
 
     def estimate_voltage(self, Omega):
         """estimate effective voltage given observed synchrotron frequency"""
         ring = self.ring
         bunch = self.bunch
-        print(f"estimating voltage from Omega:{Omega * 1e-3:0.3g} kHz")
         V_eff = -((Omega * self.T) ** 2) / (
             self.kappa * bunch.q * 2 * np.pi * ring.h * np.cos(ring.vphi_s)
         )
-        print(f"V_eff:{V_eff * 1e-3:0.3g} kV")
         mu_eff = 1 - (ring.h * self.omega * bunch.sig_tau) ** 2 / 16
-        print(f"mu_eff:{mu_eff:0.3g}")
         Vg = V_eff / mu_eff**2
-        print(f"Vg:{Vg * 1e-3:0.3g} kV")
+        log.info(
+            "Omega = %.3g krad/s gives V_eff = %.3g kV, mu_eff = %.3g, Vg = %.3g kV",
+            Omega * 1e-3,
+            V_eff * 1e-3,
+            mu_eff,
+            Vg * 1e-3,
+        )
 
         self.ring.Vg = Vg
         self.__post_init__()

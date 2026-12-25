@@ -1,8 +1,11 @@
+import logging
 from dataclasses import dataclass
 from time import time
 
 import numpy as np
 from scipy.stats import norm
+
+log = logging.getLogger(__name__)
 
 
 def limits(x, n=2):
@@ -27,6 +30,8 @@ class Timer:
 
     def __enter__(self):
         self.start = time()
+        return self
 
     def __exit__(self, type, value, traceback):
-        print(f"{self.description}> {time() - self.start:0.2f} seconds")
+        self.elapsed = time() - self.start
+        log.info("%s: %.2f s", self.description, self.elapsed)

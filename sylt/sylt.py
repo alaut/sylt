@@ -1,9 +1,13 @@
+import logging
+
 import numpy as np
 
 from sylt.analysis import analyze_bunch_profiles
 from sylt.plotting import plot_bunch_profiles
 from sylt.tools import centers
 from sylt.tracking import Bunch, Ring, Tracker
+
+log = logging.getLogger(__name__)
 
 
 def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
@@ -23,7 +27,7 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
             eps = None if mode == "SC+TM" else 0
 
             N = np.max(out["exp"]["fit"]["binomial"]["amp"])
-            print(f"N:{N:0.3e}")
+            log.info("N = %.3e", N)
 
             mu_sig_tau = out["exp"]["fit"]["oscillator"]["mu"]
 
@@ -60,8 +64,7 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
 
                 if turn % 1_000 == 0:
                     tracker.clean()
-                    msg = f"{mode}-{turn} of {NUM_TURNS}"
-                    print(msg)
+                    log.info("%s: turn %d of %d", mode, turn, NUM_TURNS)
 
                 lam, _ = np.histogram(tracker.bunch.tau, tau)
                 LAM.append(lam / dt / tracker.bunch.n * N)

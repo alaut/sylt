@@ -1,7 +1,11 @@
+import logging
+
 import numpy as np
 
 from sylt.fitting import fit_binomial, fit_gaussian, fit_oscillator
 from sylt.tools import centers
+
+log = logging.getLogger(__name__)
 
 
 def twiss(x, y):
@@ -57,16 +61,13 @@ def rotated_ellipse(a=1, b=1, theta=0, verbose=False, dx=0, dy=0):
     https://en.wikipedia.org/wiki/Ellipse"""
 
     if verbose:
-        print(
-            "\n".join(
-                [
-                    f"a:{a}",
-                    f"b:{b}",
-                    f"phi:{theta * 180 / np.pi} deg",
-                    f"dx:{dx}",
-                    f"dy:{dy}",
-                ]
-            )
+        log.info(
+            "a = %g, b = %g, theta = %g deg, dx = %g, dy = %g",
+            a,
+            b,
+            np.degrees(theta),
+            dx,
+            dy,
         )
 
     def x(t):
