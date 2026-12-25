@@ -34,6 +34,7 @@ packages = ["sylt"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers"]
+filterwarnings = ["error", "ignore::scipy.optimize.OptimizeWarning"]
 markers = [
     "slow: validation run that exceeds the fast tier",
     "gpu: requires CUDA",

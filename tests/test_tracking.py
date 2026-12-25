@@ -1,0 +1,235 @@
+"""Tests of Bunch, Ring and Tracker in sylt.tracking.
+
+References
+[1] S. Y. Lee, Accelerator Physics, 4th ed. Singapore: World Scientific, 2019,
+    ch. 3.
+[2] A. J. Laut, "sylt: Longitudinal tracking." [Online]. Available:
+    https://alexlaut.com/sylt/spm
+[3] A. J. Laut, "sylt: Space-charge voltage." [Online]. Available:
+    https://alexlaut.com/sylt/sc
+[4] A. J. Laut, "sylt: Transverse motion." [Online]. Available:
+    https://alexlaut.com/sylt/tm
+[5] A. J. Laut and A. Lasheen, "Influence of transverse motion on longitudinal
+    space charge in the CERN PS," in Proc. HB2021, Batavia, IL, USA, 2021,
+    pp. 83-88, doi: 10.18429/JACoW-HB2021-MOP13.
+"""
+
+import numpy as np
+import pytest
+from numpy.testing import assert_allclose
+from scipy import stats
+from scipy.constants import value
+
+from sylt.functions import binomial_der
+from sylt.tracking import Ring
+
+e = value("elementary charge")
+Z_0 = value("characteristic impedance of vacuum")
+
+
+def oscillation_period(tau, T):
+    """Return the oscillation period of tau(turn) from its zero crossings."""
+    s = np.sign(tau)
+    i = np.flatnonzero(s[:-1] * s[1:] < 0)
+    crossings = i + tau[i] / (tau[i] - tau[i + 1])
+    return 2 * np.mean(np.diff(crossings)) * T
+
+
+def small_amplitude_frequency(tracker, tau_0=1e-9, turns=4_000):
+    """Track one particle from (tau_0, 0) and return its angular frequency."""
+    bunch = tracker.bunch
+    bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
+    bunch.tau = np.array([tau_0])
+    bunch.w = np.zeros(1)
+    history = np.empty(turns)
+    for turn in range(turns):
+        tracker.track()
+        history[turn] = bunch.tau[0]
+    return 2 * np.pi / oscillation_period(history, tracker.T)
+
+
+def test_ring_accepts_optics():
+    """Ring takes scalar or per-plane optics and stores column vectors."""
+    ring = Ring(beta=17, D=(2.66, 0), b=(73e-3, 35e-3))
+    assert ring.beta.shape == (1, 1)
+    assert ring.D.shape == ring.b.shape == (2, 1)
+    ring.__post_init__()
+    assert ring.D.shape == (2, 1)
+
+
+def test_ring_potential():
+    """U(phi) = 1 - cos(phi) for vphi_s = 0 [1]; Ring.W warns and equals U."""
+    ring = Ring()
+    phi = np.linspace(-np.pi, np.pi, 101)
+    assert_allclose(ring.U(phi), 1 - np.cos(phi), rtol=0, atol=1e-15)
+    with pytest.warns(DeprecationWarning, match="Ring.W"):
+        assert_allclose(ring.W(phi), ring.U(phi), rtol=0, atol=0)
+
+
+def test_one_turn_map_is_area_preserving(make_tracker):
+    """The kick-drift map has unit Jacobian determinant [2, eq. (1)]."""
+    tracker = make_tracker(n=3)
+    bunch = tracker.bunch
+    bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
+    tau_0, w_0, d_tau, d_w = 40e-9, 2e6, 1e-15, 1e-3
+    bunch.tau = np.array([tau_0, tau_0 + d_tau, tau_0])
+    bunch.w = np.array([w_0, w_0, w_0 + d_w])
+    tracker.track()
+    jacobian = np.array(
+        [
+            [
+                (bunch.tau[1] - bunch.tau[0]) / d_tau,
+                (bunch.tau[2] - bunch.tau[0]) / d_w,
+            ],
+            [(bunch.w[1] - bunch.w[0]) / d_tau, (bunch.w[2] - bunch.w[0]) / d_w],
+        ]
+    )
+    assert_allclose(np.linalg.det(jacobian), 1, rtol=0, atol=1e-6)
+
+
+def test_small_amplitude_synchrotron_frequency(make_tracker):
+    """A small oscillation advances 2 arcsin(Omega_s T_s / 2) per turn [1], [2].
+
+    The amplitude correction 1 - phi_hat^2/16 [1] enters the expected value.
+    """
+    tracker = make_tracker()
+    tau_0 = 1e-9
+    phi_hat = tracker.ring.h * tracker.omega * tau_0
+    Omega_s, T = tracker.Omega.real, tracker.T
+    expected = 2 * np.arcsin(Omega_s * T / 2) / T * (1 - phi_hat**2 / 16)
+    assert_allclose(small_amplitude_frequency(tracker, tau_0), expected, rtol=1e-6)
+
+
+def test_space_charge_frequency_shift(make_tracker):
+    """Below transition, space charge lowers the small-amplitude frequency [3], [5].
+
+    The ratio follows mu^2 = 1 + V_sc'/V_rf' [3], with V_sc' from the curvature
+    of the binomial line density at its center (central difference of its
+    derivative) and g = 1/2 + ln(b/a).
+    """
+    bunch = {"sig_tau": 30e-9, "sig_w": 5e6, "sig_eps": 1e-6}
+    spm = make_tracker(**bunch)
+    sc = make_tracker(**bunch, N=2e12)
+
+    b_ = sc.bunch
+    a = np.sqrt(np.prod(sc.a()))
+    b = np.sqrt(np.prod(sc.ring.b))
+    g = 0.5 + np.log(b / a)
+    h = 1e-12
+    slope = binomial_der(np.array([-h, h]), sig=b_.sig_tau, m=b_.m)
+    curvature = (slope[1] - slope[0]) / (2 * h)
+    dV_sc = g * Z_0 * e * b_.N / (b_.beta * b_.gamma**2 * sc.omega) * curvature
+    dV_rf = sc.ring.Vg * sc.ring.h * sc.omega * np.cos(sc.ring.vphi_s)
+    expected = np.sqrt(1 + dV_sc / dV_rf)
+
+    ratio = small_amplitude_frequency(sc) / small_amplitude_frequency(spm)
+    assert ratio < 1
+    assert_allclose(ratio, expected, rtol=1e-5)
+
+
+def test_clean_removes_particles_outside_separatrix(make_tracker):
+    """clean() keeps |w| < w_sep at tau = 0 and drops |tau| > T_s/(2h) [1], [2].
+
+    w_sep^2 = 2 q V_g / (pi h |kappa|) for vphi_s = 0 below transition.
+    """
+    tracker = make_tracker(n=5)
+    ring, kappa = tracker.ring, tracker.kappa
+    w_sep = np.sqrt(2 * ring.Vg / (np.pi * ring.h * abs(kappa)))
+    tau_b = tracker.tau_hat
+    tracker.bunch.tau = np.array([0, 0, 0, 0.5 * tau_b, 1.01 * tau_b])
+    tracker.bunch.w = np.array([0, 0.99 * w_sep, 1.01 * w_sep, 0, 0])
+    lost = tracker.clean()
+    assert lost.tolist() == [False, False, True, False, True]
+    assert np.isnan(tracker.bunch.tau[lost]).all()
+
+
+def test_match_energy_spread(make_tracker):
+    """match() sets sig_w^2 = q V_g (1 - cos sig_phi) / (pi h |kappa|) [2, eq. (5)].
+
+    For sig_phi << 1 the result approaches Omega_s sig_tau / |kappa|.
+    """
+    tracker = make_tracker()
+    ring = tracker.ring
+    for sig_tau in (30e-9, 1e-9):
+        tracker.match(sig_tau=sig_tau)
+        sig_phi = ring.h * tracker.omega * sig_tau
+        expected = np.sqrt(
+            ring.Vg * (1 - np.cos(sig_phi)) / (np.pi * ring.h * abs(tracker.kappa))
+        )
+        assert_allclose(tracker.bunch.sig_w, expected, rtol=1e-12)
+    linear = tracker.Omega.real * 1e-9 / abs(tracker.kappa)
+    assert_allclose(tracker.bunch.sig_w, linear, rtol=1e-3)
+
+
+def test_match_mismatch_factor(make_tracker):
+    """match(k) scales sig_tau by 1 + k and sig_w by 1 - k and resamples."""
+    tracker = make_tracker(sig_tau=30e-9, sig_w=5e6, n=200_000)
+    tracker.match(k=0.2)
+    bunch = tracker.bunch
+    assert_allclose([bunch.sig_tau, bunch.sig_w], [36e-9, 4e6], rtol=1e-12)
+    assert_allclose([bunch.tau.std(), bunch.w.std()], [36e-9, 4e6], rtol=1e-2)
+
+
+def test_estimate_voltage_inverts_synchrotron_frequency(make_tracker):
+    """estimate_voltage(Omega_s) returns V_g / mu_eff^2 [3, eq. (5)]."""
+    tracker = make_tracker(sig_tau=30e-9)
+    Vg, Omega_s = tracker.ring.Vg, tracker.Omega.real
+    sig_phi = tracker.ring.h * tracker.omega * 30e-9
+    estimate = tracker.estimate_voltage(Omega_s)
+    assert_allclose(estimate, Vg / (1 - sig_phi**2 / 16) ** 2, rtol=1e-12)
+    assert tracker.ring.Vg == estimate
+
+
+def test_transverse_invariants(make_tracker):
+    """eps_x and eps_y are exponential with mean 2 sig_eps [4, eq. (2)].
+
+    The mean agrees within five standard errors at 1e5 samples, and a
+    Kolmogorov-Smirnov test must not reject at p = 0.01.
+    """
+    sig_eps = 1e-6
+    tracker = make_tracker(n=100_000, sig_eps=sig_eps, eps=None)
+    eps = tracker.bunch.eps
+    assert eps.shape == (2, 100_000)
+    assert_allclose(eps.mean(axis=1), 2 * sig_eps, rtol=5 / np.sqrt(1e5))
+    for plane in eps:
+        assert stats.kstest(plane, stats.expon(scale=2 * sig_eps).cdf).pvalue > 0.01
+
+
+def test_beam_radius_without_dispersion(make_tracker):
+    """With D = 0, a_i = 2 sqrt(beta_i sig_eps), the round-beam radius [4, eq. (4)]."""
+    tracker = make_tracker(ring=Ring(D=0), sig_eps=1e-6)
+    assert_allclose(tracker.a().ravel(), 2 * np.sqrt(17 * 1e-6), rtol=1e-12)
+
+
+def test_frozen_moments(make_tracker):
+    """FROZEN_MEAN and FROZEN_WIDTH hold the moments; otherwise update() sets them."""
+    tracker = make_tracker(sig_tau=30e-9, sig_w=5e6)
+    bunch = tracker.bunch
+    bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
+    bunch.tau = bunch.tau + 5e-9
+    bunch.update()
+    assert (bunch.mu_tau, bunch.sig_tau) == (0, 30e-9)
+    bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = False
+    bunch.update()
+    assert_allclose(
+        [bunch.mu_tau, bunch.sig_tau], [bunch.tau.mean(), bunch.tau.std()], rtol=1e-12
+    )
+
+
+def test_seed_reproducible(make_tracker):
+    """Bunches with equal seeds track to identical coordinates."""
+    runs = []
+    for _ in range(2):
+        tracker = make_tracker(N=1e12, sig_eps=1e-6, eps=None, seed=3)
+        for _ in range(20):
+            tracker.track()
+        runs.append((tracker.bunch.tau, tracker.bunch.w, tracker.bunch.eps))
+    for first, second in zip(*runs, strict=True):
+        assert_allclose(first, second, rtol=0, atol=0)
+
+
+def test_deprecated_bunch_exponent(make_tracker):
+    """Bunch(mu_l=...) warns and sets Bunch.m."""
+    with pytest.warns(DeprecationWarning, match="mu_l"):
+        tracker = make_tracker(mu_l=1.5)
+    assert tracker.bunch.m == 1.5
