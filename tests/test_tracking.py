@@ -14,6 +14,8 @@ References
     pp. 83-88, doi: 10.18429/JACoW-HB2021-MOP13.
 """
 
+from dataclasses import FrozenInstanceError, replace
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -50,11 +52,20 @@ def small_amplitude_frequency(tracker, tau_0=1e-9, turns=4_000):
 
 def test_ring_accepts_optics():
     """Ring takes scalar or per-plane optics and stores column vectors."""
-    ring = Ring(beta=17, D=(2.66, 0), b=(73e-3, 35e-3))
+    ring = Ring(beta=17, beta_p=(0.2, -0.4), D=(2.66, 0), b=(73e-3, 35e-3))
     assert ring.beta.shape == (1, 1)
     assert ring.D.shape == ring.b.shape == (2, 1)
-    ring.__post_init__()
-    assert ring.D.shape == (2, 1)
+    assert_allclose(ring.alpha.ravel(), [-0.1, 0.2], rtol=1e-15)
+    assert_allclose(ring.gamma.ravel(), (1 + np.array([0.01, 0.04])) / 17, rtol=1e-15)
+    assert replace(ring, Vg=1e3).D.shape == (2, 1)
+
+
+def test_ring_is_frozen():
+    """Ring parameters cannot change after construction; replace() copies."""
+    ring = Ring()
+    with pytest.raises(FrozenInstanceError):
+        ring.Vg = 1e3
+    assert (replace(ring, Vg=1e3).Vg, ring.Vg) == (1e3, Ring().Vg)
 
 
 def test_ring_potential():
@@ -219,12 +230,15 @@ def test_match_mismatch_factor(make_tracker):
 
 def test_estimate_voltage_inverts_synchrotron_frequency(make_tracker):
     """estimate_voltage(Omega_s) returns V_g / mu_eff^2 [3, eq. (5)]."""
-    tracker = make_tracker(sig_tau=30e-9)
-    Vg, Omega_s = tracker.ring.Vg, tracker.Omega.real
-    sig_phi = tracker.ring.h * tracker.omega * 30e-9
+    ring = Ring()
+    tracker = make_tracker(ring=ring, sig_tau=30e-9)
+    Vg, Omega_s = ring.Vg, tracker.Omega.real
+    sig_phi = ring.h * tracker.omega * 30e-9
     estimate = tracker.estimate_voltage(Omega_s)
     assert_allclose(estimate, Vg / (1 - sig_phi**2 / 16) ** 2, rtol=1e-12)
     assert tracker.ring.Vg == estimate
+    assert ring.Vg == Vg  # the shared Ring is unchanged
+    assert_allclose(tracker.Omega.real**2, Omega_s**2 * estimate / Vg, rtol=1e-12)
 
 
 def test_transverse_invariants(make_tracker):

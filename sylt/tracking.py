@@ -1,6 +1,6 @@
 import logging
 import warnings
-from dataclasses import InitVar, dataclass
+from dataclasses import InitVar, dataclass, replace
 
 import numpy as np
 from scipy.constants import c, value
@@ -124,7 +124,7 @@ def _column(value):
     return np.reshape(np.asarray(value, dtype=float), (-1, 1))
 
 
-@dataclass
+@dataclass(frozen=True, eq=False)
 class Ring:
     R: float = 100
     h: int = 8
@@ -139,15 +139,18 @@ class Ring:
     vphi_s: float = 0
 
     def __post_init__(self):
+        for name in ("beta", "beta_p", "D", "b"):
+            object.__setattr__(self, name, _column(getattr(self, name)))
 
-        self.beta = _column(self.beta)
-        self.beta_p = _column(self.beta_p)
-        self.D = _column(self.D)
-        self.b = _column(self.b)
+    @property
+    def alpha(self):
+        """Twiss alpha = -beta'/2 per plane."""
+        return -0.5 * self.beta_p
 
-        # twiss parameters
-        self.alpha = -0.5 * self.beta_p
-        self.gamma = (1 + self.alpha**2) / self.beta
+    @property
+    def gamma(self):
+        """Twiss gamma = (1 + alpha^2)/beta per plane."""
+        return (1 + self.alpha**2) / self.beta
 
     def G(self, phi):
         return (
@@ -415,6 +418,6 @@ class Tracker:
             Vg * 1e-3,
         )
 
-        self.ring.Vg = Vg
+        self.ring = replace(self.ring, Vg=Vg)
         self.__post_init__()
         return Vg
