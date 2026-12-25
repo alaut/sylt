@@ -317,8 +317,8 @@ class Tracker:
         w = tau_dot / self.kappa
         return phi / (self.ring.h * self.omega), w.real
 
-    def show(self, title="distribution", alpha=0):
-        """show distribution assuming stable transverse optics"""
+    def show(self, title="distribution", alpha=0, axes=None):
+        """Plot x-x', y-y', x-y and tau-w with the separatrix; return fig, axes."""
 
         ring = self.ring
         bunch = self.bunch
@@ -334,23 +334,18 @@ class Tracker:
         up = -np.sqrt(bunch.eps / ring.beta) * (alpha * np.cos(psi) + np.sin(psi))
 
         MeV = mega * eV
+        x, xp, y, yp = "$x$ (mm)", "$x'$ (mrad)", "$y$ (mm)", "$y'$ (mrad)"
+        tau, w = r"$\tau$ (ns)", "$w$ (MeV)"
         data = {
-            "x (mm)": u[0] / milli,
-            "x' (mrad)": up[0] / milli,
-            "y (mm)": u[1] / milli,
-            "y' (mrad)": up[1] / milli,
-            "tau (ns)": bunch.tau / nano,
-            "w (MeV)": bunch.w / MeV,
+            x: u[0] / milli,
+            xp: up[0] / milli,
+            y: u[1] / milli,
+            yp: up[1] / milli,
+            tau: bunch.tau / nano,
+            w: bunch.w / MeV,
         }
-
-        keys = [
-            ["x (mm)", "x' (mrad)"],
-            ["y (mm)", "y' (mrad)"],
-            ["x (mm)", "y (mm)"],
-            ["tau (ns)", "w (MeV)"],
-        ]
-
-        fig, axes = plot_phase_space(data, keys, (2, 2), f"{title}")
+        keys = [[x, xp], [y, yp], [x, y], [tau, w]]
+        fig, axes = plot_phase_space(data, keys, (2, 2), title, axes=axes)
 
         ax = axes.flatten()[-1]
         for phi_hat in [ring.h * self.omega * bunch.sig_tau, None]:

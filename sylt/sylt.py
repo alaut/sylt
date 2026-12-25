@@ -4,23 +4,20 @@ import numpy as np
 from scipy.constants import eV, giga, mega
 
 from sylt.analysis import analyze_bunch_profiles
-from sylt.plotting import plot_bunch_profiles
 from sylt.tools import centers
 from sylt.tracking import Bunch, Ring, Tracker
 
 log = logging.getLogger(__name__)
 
 
-def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
-    """broad analysis of BLO with options to benchmark with simulation"""
+def benchmark_bunch_profiles(tau, t, lam, sig_eps, NUM_TURNS=12_000):
+    """Fit measured profiles and, for NUM_TURNS > 0, track and fit a matched bunch.
 
-    out = {}
-
-    out["exp"] = {}
+    Each entry of the result holds the profiles tau, t, lam and their fit; the
+    simulated entry also holds its Tracker, for plotting by the caller.
+    """
+    out = {"exp": {"tau": tau, "t": t, "lam": lam}}
     out["exp"]["fit"] = analyze_bunch_profiles(tau, t, lam)
-
-    if show:
-        out["exp"]["figs"] = plot_bunch_profiles(tau, t, lam, out["exp"]["fit"])
 
     if NUM_TURNS > 0:
         for mode in ["SC+TM"]:
@@ -52,9 +49,6 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
                 k=out["exp"]["fit"]["oscillator"]["A"] / mean_sig_tau,
             )
 
-            if show:
-                tracker.show(f"{mode}-start")
-
             turns = np.arange(NUM_TURNS)
             t = turns * tracker.T
             tau = np.linspace(-1, 1, 99) * bunch.sig_tau * 3
@@ -72,14 +66,7 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
                 LAM.append(lam / dt / tracker.bunch.n * N)
             LAM = np.array(LAM)
 
-            if show:
-                tracker.show(f"{mode}-stop")
-
+            out[mode] |= {"tau": centers(tau), "t": t, "lam": LAM, "tracker": tracker}
             out[mode]["fit"] = analyze_bunch_profiles(centers(tau), t, LAM)
-
-            if show:
-                out[mode]["figs"] = plot_bunch_profiles(
-                    centers(tau), t, LAM, out[mode]["fit"]
-                )
 
     return out

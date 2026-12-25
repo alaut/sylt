@@ -99,8 +99,8 @@ def compute_synchrotron_frequency(tau, T):
     return tau_hat, f
 
 
-def analyze_bunch_profiles(tau, t, lam, show=False):
-    """return BLO fit parameters"""
+def analyze_bunch_profiles(tau, t, lam):
+    """Fit each profile and the oscillation of its binomial rms length."""
     params_g = fit_gaussian(tau, lam)
     params_b = fit_binomial(tau, lam)
     params_o = fit_oscillator(t, params_b["sig"])

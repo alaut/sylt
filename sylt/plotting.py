@@ -9,7 +9,7 @@ from sylt.functions import binomial
 
 
 def plot_projections(x, y, ax=None, bins=100, hist_height=5):
-    """plot projections of x, y distribution on a given axes"""
+    """Draw the histograms of x and y on twin axes of ax; return the twins."""
 
     if ax is None:
         _, ax = plt.subplots(constrained_layout=True)
@@ -31,15 +31,14 @@ def plot_projections(x, y, ax=None, bins=100, hist_height=5):
     return axh, axv
 
 
-def plot_phase_space(data, keys, shape=None, title=None):
-    """plots phase space distributions given data and keys"""
-
-    if shape is None:
-        shape = [1, len(keys)]
-
-    fig, axes = plt.subplots(*shape, constrained_layout=True, num=title)
-
+def plot_phase_space(data, keys, shape=None, title=None, axes=None):
+    """Scatter each key pair of data with its rms ellipse; return figure and axes."""
+    if axes is None:
+        if shape is None:
+            shape = [1, len(keys)]
+        fig, axes = plt.subplots(*shape, constrained_layout=True, num=title)
     axes = np.atleast_1d(axes).ravel()
+    fig = axes[0].figure
 
     t = np.linspace(0, 2 * np.pi, 50)
 
@@ -68,8 +67,8 @@ def plot_phase_space(data, keys, shape=None, title=None):
 
         stats = "\n".join(
             [
-                rf"$\mu$=({np.mean(x1[ind]):0.2g}, {np.mean(x2[ind]):0.2g})",
-                rf"$\sigma$=({np.std(x1[ind]):0.2g}, {np.std(x2[ind]):0.2g})",
+                f"mean = ({np.mean(x1[ind]):0.2g}, {np.mean(x2[ind]):0.2g})",
+                f"rms = ({np.std(x1[ind]):0.2g}, {np.std(x2[ind]):0.2g})",
             ]
         )
 
@@ -100,78 +99,82 @@ def plot_tune(DATA, ax=None):
     return ax
 
 
-def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=True):
-    """plot bunch length oscillations from longitudinal profile evolution"""
-
-    signal = oscillator(t, **fit["oscillator"])
-    env = oscillator(
-        t, A=fit["oscillator"]["A"], decay_rate=fit["oscillator"]["decay_rate"]
+def plot_waterfall(tau, t, lam, fit, ax=None):
+    """Plot the measured profiles and their binomial fits, offset by time t."""
+    if ax is None:
+        _, ax = plt.subplots(constrained_layout=True)
+    series = (
+        (r"$\lambda(\tau)$", lam.T, "-"),
+        ("binomial", binomial(tau[:, np.newaxis], **fit["binomial"]), ":"),
     )
-    N = np.sum(np.gradient(tau) * lam, -1)
+    k = t.max() / (3 * lam.max())
+    ind = np.arange(0, t.size, int(t.size / 20))
+    for key, y, linespec in series:
+        ax.plot(tau / nano, (t + k * y)[:, ind] / milli, linespec)
+        ax.plot([], [], f"k{linespec}", label=key)
+    ax.set_xlabel(r"$\tau$ (ns)")
+    ax.set_ylabel(r"$t$ (ms)")
+    ax.set_xlim(np.mean(4 * fit["binomial"]["sig"]) / nano * np.array([-0.75, 0.75]))
+    ax.legend(loc="upper right")
+    return ax
 
+
+def plot_contour(tau, t, lam, fit, ax=None):
+    """Plot the profiles lam(t, tau) as a color map with the centroid <tau>(t)."""
+    if ax is None:
+        _, ax = plt.subplots(constrained_layout=True)
+    pcm = ax.pcolormesh(t / milli, tau / nano, lam.T, cmap="Blues", shading="auto")
+    ax.figure.colorbar(pcm, ax=ax, label=r"$\lambda(\tau)$")
+    ax.plot(
+        t / milli, fit["gaussian"]["x0"] / nano, "k-", label=r"$\langle\tau\rangle(t)$"
+    )
+    N_b = np.mean(np.sum(np.gradient(tau) * lam, -1))
+    ax.annotate(
+        rf"$\langle N_b\rangle$ = {N_b:0.2e}", xy=(0, 0), xycoords="axes fraction"
+    )
+    x0, sig = fit["gaussian"]["x0"], fit["gaussian"]["var"] ** 0.5
+    ax.set_ylim(np.mean(x0 + 3 * sig) / nano, np.mean(x0 - 3 * sig) / nano)
+    ax.set_xlabel(r"$t$ (ms)")
+    ax.set_ylabel(r"$\tau$ (ns)")
+    return ax
+
+
+def plot_decay(t, fit, ax=None):
+    """Plot the fitted rms bunch length sigma_tau(t) and its damped oscillation."""
+    if ax is None:
+        _, ax = plt.subplots(constrained_layout=True)
+    osc = fit["oscillator"]
+    A, omega, phi = osc["A"], osc["omega"], osc["phi"]
+    offset, decay_time = osc["offset"], 1 / osc["decay_rate"]
+    signal = oscillator(t, **osc)
+    env = oscillator(t, A=A, decay_rate=osc["decay_rate"])
+
+    base, amp = f"{offset / nano:0.3g}", f"{A / nano:0.3g}"
+    envelope = rf"\exp(-t/{decay_time / milli:0.3g})"
+    carrier = rf"\cos({omega / kilo:0.3g}t{phi:+0.3g})"
+    series = (
+        (r"$\sigma_\tau(t)$", fit["binomial"]["sig"], "."),
+        (f"${base}+{amp}{envelope}{carrier}$", signal, "-"),
+        (f"${base}+{amp}{envelope}$", offset + env, ":"),
+        (f"${base}-{amp}{envelope}$", offset - env, ":"),
+    )
+    for key, y, linespec in series:
+        ax.plot(t / milli, y / nano, linespec, label=key)
+    ax.set_xlim(t.min() / milli, t.max() / milli)
+    ax.set_xlabel(r"$t$ (ms)")
+    ax.set_ylabel(r"$\sigma_\tau$ (ns)")
+    ax.legend(loc="upper right")
+    return ax
+
+
+def plot_bunch_profiles(tau, t, lam, fit, waterfall=True, contour=True, decay=True):
+    """Return a dict of new figures from plot_waterfall, plot_contour, plot_decay."""
     figs = {}
-
     if waterfall:
-        series = (
-            (r"$\lambda(\tau)$", lam.T, "-"),
-            ("binomial", binomial(tau[:, np.newaxis], **fit["binomial"]), ":"),
-        )
-
-        k = t.max() / (3 * lam.max())
-        ind = np.arange(0, t.size, int(t.size / 20))
-
-        figs["waterfall"], ax1 = plt.subplots(constrained_layout=True)
-        for key, y, linespec in series:
-            ax1.plot(tau / nano, (t + k * y)[:, ind] / milli, linespec)
-            ax1.plot([], [], f"k{linespec}", label=key)
-        ax1.set_xlabel(r"$\tau$ (ns)")
-        ax1.set_ylabel(r"$t$ (ms)")
-        ax1.set_xlim(
-            np.mean(4 * fit["binomial"]["sig"]) / nano * np.array([-0.75, 0.75])
-        )
-        ax1.legend(loc="upper right")
-
+        figs["waterfall"] = plot_waterfall(tau, t, lam, fit).figure
     if contour:
-        figs["contour"], ax2 = plt.subplots(constrained_layout=True)
-        pcm = ax2.pcolormesh(t / milli, tau / nano, lam.T, cmap="Blues", shading="auto")
-        ax2.set_ylabel(r"$\tau$ (ns)")
-        ax2.set_xlabel(r"$t$ (ms)")
-        figs["contour"].colorbar(pcm, ax=ax2, label=r"$\lambda(\tau)$ (ns$^{-1}$)")
-        ax2.plot(
-            t / milli,
-            fit["gaussian"]["x0"] / nano,
-            "k-",
-            label=r"$\langle\tau\rangle(t)$",
-        )
-        ax2.annotate(f"$<N>$:{np.mean(N):0.2e}", xy=(0, 0), xycoords="axes fraction")
-
-        ax2.set_ylim(
-            np.mean(fit["gaussian"]["x0"] + 3 * fit["gaussian"]["var"] ** 0.5) / nano,
-            np.mean(fit["gaussian"]["x0"] - 3 * fit["gaussian"]["var"] ** 0.5) / nano,
-        )
-
+        figs["contour"] = plot_contour(tau, t, lam, fit).figure
     if decay:
-        osc = fit["oscillator"]
-        A, omega, phi = osc["A"], osc["omega"], osc["phi"]
-        offset, decay_time = osc["offset"], 1 / osc["decay_rate"]
-
-        base, amp = f"{offset / nano:0.3g}", f"{A / nano:0.3g}"
-        envelope = rf"\exp(-t/{decay_time / milli:0.3g})"
-        carrier = rf"\cos({omega / kilo:0.3g}t{phi:+0.3g})"
-        series = (
-            (r"$L_\tau(t)/4$", fit["binomial"]["sig"], "."),
-            (f"${base}+{amp}{envelope}{carrier}$", signal, "-"),
-            (f"${base}+{amp}{envelope}$", offset + env, ":"),
-            (f"${base}-{amp}{envelope}$", offset - env, ":"),
-        )
-
-        figs["decay"], ax3 = plt.subplots(constrained_layout=True)
-        for key, y, linespec in series:
-            ax3.plot(t / milli, y / nano, linespec, label=key)
-
-        ax3.set_xlim(t.min() / milli, t.max() / milli)
-        ax3.set_xlabel(r"$t$ (ms)")
-        ax3.set_ylabel(r"$\sigma_\tau$ (ns)")
-        ax3.legend(loc="upper right")
+        figs["decay"] = plot_decay(t, fit).figure
 
     return figs
