@@ -6,4 +6,4 @@ dependence on the betatron amplitude of each particle. The classes Bunch, Ring
 and Tracker reside in sylt.tracking.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

@@ -6,10 +6,11 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import pytest
+from scipy.constants import eV, giga
 
 from sylt.tracking import Bunch, Ring, Tracker
 
-E_S = 2.938272e9  # total energy of the synchronous proton (eV)
+E_S = 2.938272 * giga * eV  # total energy of the synchronous proton
 
 
 @pytest.fixture(autouse=True)

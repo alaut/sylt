@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.constants import eV
 
 
 def load_md_data(filename, skip_rows=98):
@@ -25,7 +26,7 @@ def load_md_data(filename, skip_rows=98):
         "R": float(header[79]),
         "rho": float(header[81]),
         "gamma_t": float(header[83]),
-        "E0": float(header[85]),
+        "E0": float(header[85]) * eV,  # the file states the rest energy in eV
         "q": int(header[87]),
         "pickup_sensitivity": float(header[97]),
     }

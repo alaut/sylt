@@ -1,9 +1,10 @@
 import logging
 import warnings
 from dataclasses import InitVar, dataclass, replace
+from typing import ClassVar
 
 import numpy as np
-from scipy.constants import c, value
+from scipy.constants import c, e, eV, mega, milli, nano, physical_constants, value
 from scipy.optimize import brentq
 
 from sylt.functions import binomial_der
@@ -12,15 +13,14 @@ from sylt.plotting import plot_phase_space
 
 log = logging.getLogger(__name__)
 
-e = value("elementary charge")
 Z_0 = value("characteristic impedance of vacuum")
 
 
 @dataclass
 class Bunch:
-    E: float  # particle energy
-    sig_tau: float = 30e-9  # width relative time
-    sig_w: float = 4e6  # width relative energy
+    E: float  # total energy E_s of the synchronous particle (J)
+    sig_tau: float = 30 * nano  # rms bunch length (s)
+    sig_w: float = 4 * mega * eV  # rms energy spread (J)
     n: int = 40_000  # macroparticle number (~0.5% error)
 
     N: float = 0  # bunch intensity
@@ -31,8 +31,8 @@ class Bunch:
     mean_w: float = 0  # centroid <w> of the energy deviation
     mean_tau: float = 0  # centroid <tau> of the time deviation
 
-    q: int = 1  # particle charge
-    E_0 = 938.272e6  # particle rest energy
+    q: int = 1  # charge number
+    E_0: ClassVar[float] = physical_constants["proton mass energy equivalent"][0]
 
     m: float = 1.1  # binomial exponent of the line density
 
@@ -203,6 +203,7 @@ class Tracker:
             - self.eta
             / (self.bunch.beta**2 * self.bunch.E)
             * self.bunch.q
+            * e
             * self.ring.Vg
             / self.T
             * self.ring.h
@@ -237,7 +238,7 @@ class Tracker:
     def H(self, tau, w):
         """return particle hamiltonion"""
         phi = self.ring.h * self.omega * tau
-        return 0.5 * self.kappa * w * w - self.bunch.q * self.ring.Vg / (
+        return 0.5 * self.kappa * w * w - self.bunch.q * e * self.ring.Vg / (
             2 * np.pi * self.ring.h
         ) * self.ring.G(phi)
 
@@ -247,8 +248,8 @@ class Tracker:
         return self.ring.Vg * (np.sin(vphi) - np.sin(self.ring.vphi_s))
 
     def V_W(self, ImZ_n):
-        """compute wakefield voltage"""
-        return -e / self.omega * ImZ_n * self.bunch.derivative()
+        """Voltage -(q e / omega_s) Im(Z/n) dlambda/dtau of the bunch charge."""
+        return -self.bunch.q * e / self.omega * ImZ_n * self.bunch.derivative()
 
     def V_SC(self):
         """compute space-charge voltage"""
@@ -277,7 +278,7 @@ class Tracker:
         else:
             V = self.V_RF()
 
-        self.bunch.w = self.bunch.w + self.bunch.q * V
+        self.bunch.w = self.bunch.w + self.bunch.q * e * V
         self.bunch.tau = self.bunch.tau + self.T * self.kappa * self.bunch.w
 
     def clean(self, tau=None, w=None):
@@ -332,13 +333,14 @@ class Tracker:
         u = np.sqrt(ring.beta * bunch.eps) * np.cos(psi) + ring.D * bunch.delta()
         up = -np.sqrt(bunch.eps / ring.beta) * (alpha * np.cos(psi) + np.sin(psi))
 
+        MeV = mega * eV
         data = {
-            "x (mm)": u[0] * 1e3,
-            "x' (mrad)": up[0] * 1e3,
-            "y (mm)": u[1] * 1e3,
-            "y' (mrad)": up[1] * 1e3,
-            "tau (ns)": bunch.tau * 1e9,
-            "w (MeV)": bunch.w * 1e-6,
+            "x (mm)": u[0] / milli,
+            "x' (mrad)": up[0] / milli,
+            "y (mm)": u[1] / milli,
+            "y' (mrad)": up[1] / milli,
+            "tau (ns)": bunch.tau / nano,
+            "w (MeV)": bunch.w / MeV,
         }
 
         keys = [
@@ -353,10 +355,18 @@ class Tracker:
         ax = axes.flatten()[-1]
         for phi_hat in [ring.h * self.omega * bunch.sig_tau, None]:
             xs, ys = self.separatrix(phi_hat)
-            ax.plot(xs * 1e9, +ys.real * 1e-6, "m-")
-            ax.plot(xs * 1e9, -ys.real * 1e-6, "m-")
+            ax.plot(xs / nano, +ys.real / MeV, "m-")
+            ax.plot(xs / nano, -ys.real / MeV, "m-")
 
-        ax.secondary_yaxis("right", functions=(self.MeV2mm, self.mm2MeV))
+        # x = (R / gamma_t^2) delta, with delta = w / (beta_s^2 E_s)
+        x_per_w = ring.R / (ring.gamma_t**2 * bunch.beta**2 * bunch.E)
+        ax.secondary_yaxis(
+            "right",
+            functions=(
+                lambda w: w * MeV * x_per_w / milli,
+                lambda x: x * milli / x_per_w / MeV,
+            ),
+        )
         ax.annotate(
             r"$x$ (mm)",
             (1, 0.5),
@@ -368,14 +378,6 @@ class Tracker:
 
         return fig, axes
 
-    def mm2MeV(self, mm):
-        C = self.bunch.beta**2 * self.bunch.E / self.ring.R * self.ring.gamma_t**2
-        return mm * 1e-3 * C * 1e-6
-
-    def MeV2mm(self, MeV):
-        C = self.bunch.beta**2 * self.bunch.E / self.ring.R * self.ring.gamma_t**2
-        return MeV * 1e6 / C * 1e3
-
     def match(self, sig_tau=None, k=0):
         ring = self.ring
         bunch = self.bunch
@@ -385,6 +387,7 @@ class Tracker:
             sig_phi = ring.h * self.omega * sig_tau
             bunch.sig_w = np.sqrt(
                 bunch.q
+                * e
                 * ring.Vg
                 / (np.abs(self.kappa) * np.pi * ring.h)
                 * (1 - np.cos(sig_phi))
@@ -397,8 +400,8 @@ class Tracker:
         log.info(
             "matched with k = %.2f: sig_tau = %.2f ns, sig_w = %.2f MeV",
             k,
-            bunch.sig_tau * 1e9,
-            bunch.sig_w * 1e-6,
+            bunch.sig_tau / nano,
+            bunch.sig_w / (mega * eV),
         )
 
     def estimate_voltage(self, Omega):
@@ -406,7 +409,7 @@ class Tracker:
         ring = self.ring
         bunch = self.bunch
         V_eff = -((Omega * self.T) ** 2) / (
-            self.kappa * bunch.q * 2 * np.pi * ring.h * np.cos(ring.vphi_s)
+            self.kappa * bunch.q * e * 2 * np.pi * ring.h * np.cos(ring.vphi_s)
         )
         mu_eff = 1 - (ring.h * self.omega * bunch.sig_tau) ** 2 / 16
         Vg = V_eff / mu_eff**2

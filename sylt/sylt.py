@@ -1,6 +1,7 @@
 import logging
 
 import numpy as np
+from scipy.constants import eV, giga, mega
 
 from sylt.analysis import analyze_bunch_profiles
 from sylt.plotting import plot_bunch_profiles
@@ -32,8 +33,8 @@ def benchmark_bunch_profiles(tau, t, lam, sig_eps, show=True, NUM_TURNS=12_000):
             mean_sig_tau = out["exp"]["fit"]["oscillator"]["offset"]
 
             bunch = Bunch(
-                E=2.938272e9,
-                sig_w=4e6,
+                E=2.938272 * giga * eV,
+                sig_w=4 * mega * eV,
                 sig_tau=mean_sig_tau,
                 n=40_000,
                 N=N,

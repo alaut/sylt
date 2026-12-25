@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from demo_comparison import DATA, trackers
 from matplotlib.animation import FuncAnimation
+from scipy.constants import eV, mega, nano
 
 FIGS = Path(__file__).parent / "figs"
 plt.style.use("sylt.sylt")
@@ -14,7 +15,7 @@ FIGS.mkdir(exist_ok=True)
 data = {}
 for key in trackers:
     with np.load(DATA / f"{key}.npz") as f:
-        data[key] = {"tau": f["tau"] * 1e9, "w": f["w"] * 1e-6}
+        data[key] = {"tau": f["tau"] / nano, "w": f["w"] / (mega * eV)}
         stride, ng = int(f["stride"]), int(f["ng"])
 num_frames = data["SPM"]["tau"].shape[0]
 
@@ -33,8 +34,8 @@ def init(frame):
             ]
         )
         ts, ws = tracker.separatrix()
-        ax.plot(ts * 1e9, +ws * 1e-6, "m-")
-        ax.plot(ts * 1e9, -ws * 1e-6, "m-")
+        ax.plot(ts / nano, +ws / (mega * eV), "m-")
+        ax.plot(ts / nano, -ws / (mega * eV), "m-")
 
     ax.set_xlabel(r"$\tau$ (ns)")
     ax.set_ylabel(r"$w$ (MeV)")

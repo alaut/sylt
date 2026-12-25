@@ -8,20 +8,20 @@ Each call of `Tracker.track()` applies the one-turn map (1), an energy kick at t
 
 $$
 \begin{aligned}
-w_{i+1} &= w_i + q\left[V_{rf}(\tau_i) + V_{sc}(\tau_i)\right]\\
+w_{i+1} &= w_i + qe\left[V_{rf}(\tau_i) + V_{sc}(\tau_i)\right]\\
 \tau_{i+1} &= \tau_i + \kappa T_s w_{i+1}
 \end{aligned}
 \tag{1}
 $$
 
-where $i$ counts turns, $\kappa = \eta/(\beta_s^2E_s)$, $\eta = 1/\gamma_t^2 - 1/\gamma_s^2$ and $T_s = 2\pi R/(\beta_sc)$. Energies are in electronvolts, so $q$ is the charge number. Equation (2) gives the RF voltage relative to the synchronous particle:
+where $i$ counts turns, $\kappa = \eta/(\beta_s^2E_s)$, $\eta = 1/\gamma_t^2 - 1/\gamma_s^2$ and $T_s = 2\pi R/(\beta_sc)$. Energies are in joules, $q$ is the charge number and $e$ the elementary charge. Equation (2) gives the RF voltage relative to the synchronous particle:
 
 $$
 V_{rf}(\tau) = V_g\left[\sin(h\omega_s\tau + \varphi_s) - \sin\varphi_s\right] .
 \tag{2}
 $$
 
-Equation (3) gives the space-charge voltage of a binomial line density $\lambda(\tau)$ of exponent $m$, bunch population $N_b$, centroid $\langle\tau\rangle$ and rms length $\sigma_\tau$ [4]:
+Equation (3) gives the space-charge voltage of the line density $\lambda(\tau) = qeN_bf(\tau)$, where $N_b$ is the bunch population and $f$ the binomial density of exponent $m$, centroid $\langle\tau\rangle$ and rms length $\sigma_\tau$ [4]:
 
 $$
 V_{sc}(\tau) = \frac{\bar{g}Z_0}{\beta_s\gamma_s^2\omega_s}\,\frac{d\lambda}{d\tau} .
@@ -65,16 +65,18 @@ pip install -e ".[md]" --group dev
 ## Example
 
 ```python
+from scipy.constants import eV, giga, kilo, mega, micro, nano
+
 from sylt.tracking import Bunch, Ring, Tracker
 
-ring = Ring(R=100, h=8, Vg=80e3, gamma_t=6.1)
+ring = Ring(R=100, h=8, Vg=80 * kilo, gamma_t=6.1)
 bunch = Bunch(
-    E=2.938272e9,  # total energy (eV)
-    sig_tau=30e-9,  # rms bunch length (s)
-    sig_w=5e6,  # rms energy spread (eV)
+    E=2.938272 * giga * eV,  # total energy (J)
+    sig_tau=30 * nano,  # rms bunch length (s)
+    sig_w=5 * mega * eV,  # rms energy spread (J)
     n=50_000,  # macroparticles
     N=2e12,  # bunch population
-    sig_eps=1e-6,  # rms transverse emittance (m rad)
+    sig_eps=1 * micro,  # rms transverse emittance (m rad)
     eps=None,  # draw the betatron invariants of each particle
     seed=0,
 )

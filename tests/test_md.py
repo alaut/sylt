@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from scipy.constants import eV
 
 pytest.importorskip("pandas")
 
@@ -38,7 +39,9 @@ def test_load_md_data(tmp_path):
 
     data = load_md_data(path)
     for key, val in FIELDS.values():
-        assert data[key] == val, key
+        if key != "E0":
+            assert data[key] == val, key
+    assert data["E0"] == FIELDS[85][1] * eV  # converted from eV to J at input
     assert_allclose(data["V"], signal.reshape(3, 4), rtol=0, atol=0)
     assert_allclose(data["turns"], [0, 10, 20], rtol=0, atol=0)
     assert_allclose(data["tau"], np.linspace(-0.5, 0.5, 4) * 1e-8, rtol=1e-12)

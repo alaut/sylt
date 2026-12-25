@@ -20,12 +20,11 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 from scipy import stats
-from scipy.constants import value
+from scipy.constants import e, eV, mega, value
 
 from sylt.functions import binomial_der
 from sylt.tracking import Ring
 
-e = value("elementary charge")
 Z_0 = value("characteristic impedance of vacuum")
 
 
@@ -82,7 +81,7 @@ def test_one_turn_map_is_area_preserving(make_tracker):
     tracker = make_tracker(n=3)
     bunch = tracker.bunch
     bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
-    tau_0, w_0, d_tau, d_w = 40e-9, 2e6, 1e-15, 1e-3
+    tau_0, w_0, d_tau, d_w = 40e-9, 2 * mega * eV, 1e-15, 1e-3 * eV
     bunch.tau = np.array([tau_0, tau_0 + d_tau, tau_0])
     bunch.w = np.array([w_0, w_0, w_0 + d_w])
     tracker.track()
@@ -111,6 +110,30 @@ def test_small_amplitude_synchrotron_frequency(make_tracker):
     assert_allclose(small_amplitude_frequency(tracker, tau_0), expected, rtol=1e-6)
 
 
+def test_kick_in_joules(make_tracker):
+    """One turn adds q e V_rf(tau) to w and drifts tau by T_s kappa w [2, eq. (1)]."""
+    for q in (1, 2):
+        tracker = make_tracker(n=2, q=q)
+        bunch = tracker.bunch
+        bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
+        tau_0 = np.array([5e-9, -20e-9])
+        bunch.tau, bunch.w = tau_0.copy(), np.zeros(2)
+        tracker.track()
+        phi = tracker.ring.h * tracker.omega * tau_0
+        w_1 = q * e * tracker.ring.Vg * np.sin(phi)
+        assert_allclose(bunch.w, w_1, rtol=1e-14)
+        assert_allclose(bunch.tau, tau_0 + tracker.T * tracker.kappa * w_1, rtol=1e-14)
+
+
+def test_space_charge_voltage_scales_with_charge(make_tracker):
+    """V_sc carries the charge q e per particle [3, eq. (1)], so it doubles with q."""
+    voltages = []
+    for q in (1, 2):
+        tracker = make_tracker(N=1e12, sig_eps=1e-6, q=q)
+        voltages.append(tracker.V_SC())
+    assert_allclose(voltages[1], 2 * voltages[0], rtol=1e-14)
+
+
 def test_space_charge_frequency_shift(make_tracker):
     """Below transition, space charge lowers the small-amplitude frequency [3], [5].
 
@@ -118,7 +141,7 @@ def test_space_charge_frequency_shift(make_tracker):
     of the binomial line density at its center (central difference of its
     derivative), g = 1/2 + ln(b/a) and the radius a = 2 sqrt(sig_x sig_y) [5].
     """
-    bunch = {"sig_tau": 30e-9, "sig_w": 5e6, "sig_eps": 1e-6}
+    bunch = {"sig_tau": 30e-9, "sig_w": 5 * mega * eV, "sig_eps": 1e-6}
     spm = make_tracker(**bunch)
     sc = make_tracker(**bunch, N=2e12)
 
@@ -132,7 +155,7 @@ def test_space_charge_frequency_shift(make_tracker):
     slope = binomial_der(np.array([-h, h]), sig=b_.sig_tau, m=b_.m)
     curvature = (slope[1] - slope[0]) / (2 * h)
     dV_sc = g * Z_0 * e * b_.N / (b_.beta * b_.gamma**2 * sc.omega) * curvature
-    dV_rf = sc.ring.Vg * sc.ring.h * sc.omega * np.cos(sc.ring.vphi_s)
+    dV_rf = sc.ring.Vg * sc.ring.h * sc.omega * np.cos(sc.ring.vphi_s)  # q = 1
     expected = np.sqrt(1 + dV_sc / dV_rf)
 
     ratio = small_amplitude_frequency(sc) / small_amplitude_frequency(spm)
@@ -158,7 +181,8 @@ Y2 = np.cos(PHI) - (np.pi / 2 - PHI) * np.sin(PHI)  # bucket height factor [1]
 def test_separatrix(make_tracker, vphi_s, gamma_t, phi_u, y2):
     """The separatrix runs from phi_u = pi - 2 vphi_s (mod 2 pi) to the far turning
     point at constant H [1, ch. 3], [2], and its height at phi = 0 is
-    w_b^2 = 2 q V_g Y^2 / (pi h |kappa|), Y^2 = cos vphi_s - (pi/2 - vphi_s) sin vphi_s
+    w_b^2 = 2 q e V_g Y^2 / (pi h |kappa|), with
+    Y^2 = cos vphi_s - (pi/2 - vphi_s) sin vphi_s
     for the accelerating bucket below transition [1, ch. 3]. The other buckets
     mirror it and share Y.
     """
@@ -175,7 +199,7 @@ def test_separatrix(make_tracker, vphi_s, gamma_t, phi_u, y2):
     assert_allclose(tracker.H(tau, w), H_u, rtol=1e-9)
 
     _, w_0 = tracker.separatrix(phi=np.array([0.0]))
-    w_b = np.sqrt(2 * ring.Vg * y2 / (np.pi * ring.h * abs(tracker.kappa)))
+    w_b = np.sqrt(2 * e * ring.Vg * y2 / (np.pi * ring.h * abs(tracker.kappa)))
     assert_allclose(np.abs(w_0), w_b, rtol=1e-12)
 
     tau, _ = tracker.separatrix(0.5)
@@ -185,11 +209,11 @@ def test_separatrix(make_tracker, vphi_s, gamma_t, phi_u, y2):
 def test_clean_removes_particles_outside_separatrix(make_tracker):
     """clean() keeps |w| < w_sep at tau = 0 and drops |tau| > T_s/(2h) [1], [2].
 
-    w_sep^2 = 2 q V_g / (pi h |kappa|) for vphi_s = 0 below transition.
+    w_sep^2 = 2 q e V_g / (pi h |kappa|) for vphi_s = 0 below transition.
     """
     tracker = make_tracker(n=5)
     ring, kappa = tracker.ring, tracker.kappa
-    w_sep = np.sqrt(2 * ring.Vg / (np.pi * ring.h * abs(kappa)))
+    w_sep = np.sqrt(2 * e * ring.Vg / (np.pi * ring.h * abs(kappa)))
     tau_b = tracker.tau_hat
     tracker.bunch.tau = np.array([0, 0, 0, 0.5 * tau_b, 1.01 * tau_b])
     tracker.bunch.w = np.array([0, 0.99 * w_sep, 1.01 * w_sep, 0, 0])
@@ -199,7 +223,7 @@ def test_clean_removes_particles_outside_separatrix(make_tracker):
 
 
 def test_match_energy_spread(make_tracker):
-    """match() sets sig_w^2 = q V_g (1 - cos sig_phi) / (pi h |kappa|) [2, eq. (5)].
+    """match() sets sig_w^2 = q e V_g (1 - cos sig_phi) / (pi h |kappa|) [2, eq. (5)].
 
     match(sig_tau) also assigns sig_tau and resamples the bunch. For sig_phi << 1
     the result approaches Omega_s sig_tau / |kappa|.
@@ -212,7 +236,7 @@ def test_match_energy_spread(make_tracker):
         assert_allclose(tracker.bunch.tau.std(), sig_tau, rtol=2e-2)
         sig_phi = ring.h * tracker.omega * sig_tau
         expected = np.sqrt(
-            ring.Vg * (1 - np.cos(sig_phi)) / (np.pi * ring.h * abs(tracker.kappa))
+            e * ring.Vg * (1 - np.cos(sig_phi)) / (np.pi * ring.h * abs(tracker.kappa))
         )
         assert_allclose(tracker.bunch.sig_w, expected, rtol=1e-12)
     linear = tracker.Omega.real * 1e-9 / abs(tracker.kappa)
@@ -221,11 +245,12 @@ def test_match_energy_spread(make_tracker):
 
 def test_match_mismatch_factor(make_tracker):
     """match(k) scales sig_tau by 1 + k and sig_w by 1 - k and resamples."""
-    tracker = make_tracker(sig_tau=30e-9, sig_w=5e6, n=200_000)
+    tracker = make_tracker(sig_tau=30e-9, sig_w=5 * mega * eV, n=200_000)
     tracker.match(k=0.2)
     bunch = tracker.bunch
-    assert_allclose([bunch.sig_tau, bunch.sig_w], [36e-9, 4e6], rtol=1e-12)
-    assert_allclose([bunch.tau.std(), bunch.w.std()], [36e-9, 4e6], rtol=1e-2)
+    sig_w = 4 * mega * eV
+    assert_allclose([bunch.sig_tau, bunch.sig_w], [36e-9, sig_w], rtol=1e-12)
+    assert_allclose([bunch.tau.std(), bunch.w.std()], [36e-9, sig_w], rtol=1e-2)
 
 
 def test_estimate_voltage_inverts_synchrotron_frequency(make_tracker):
@@ -279,7 +304,7 @@ def test_beam_radius_with_dispersion(make_tracker):
     sig_u^2 = beta_u sig_eps + D_u^2 sig_delta^2 [4], [5]; for the default ring
     and sig_w = 5 MeV the radius is 10.36 mm.
     """
-    tracker = make_tracker(sig_w=5e6, sig_eps=1e-6)
+    tracker = make_tracker(sig_w=5 * mega * eV, sig_eps=1e-6)
     sig_x = np.sqrt(17 * 1e-6 + (2.66 * tracker.bunch.sig_delta()) ** 2)
     sig_y = np.sqrt(17 * 1e-6)
     assert_allclose(tracker.a().ravel(), [2 * sig_x, 2 * sig_y], rtol=1e-12)
@@ -290,7 +315,7 @@ def test_beam_radius_with_dispersion(make_tracker):
 
 def test_frozen_moments(make_tracker):
     """FROZEN_MEAN and FROZEN_WIDTH hold the moments; otherwise update() sets them."""
-    tracker = make_tracker(sig_tau=30e-9, sig_w=5e6)
+    tracker = make_tracker(sig_tau=30e-9, sig_w=5 * mega * eV)
     bunch = tracker.bunch
     bunch.FROZEN_MEAN = bunch.FROZEN_WIDTH = True
     bunch.tau = bunch.tau + 5e-9
