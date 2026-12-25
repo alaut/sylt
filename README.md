@@ -101,7 +101,7 @@ The scripts in `examples/` write their figures to `examples/figs/` and their dat
 | `plot_comparison.py` | still frame and animation of the `demo_comparison.py` data |
 | `demo_tune_blur.py` | synchrotron frequency ratio $\mu = \Omega/\Omega_s$ against amplitude $\hat{\phi}$ |
 
-The environment variable `SYLT_NUM_TURNS` overrides the number of tracked turns.
+The environment variable `SYLT_NUM_TURNS` overrides the number of tracked turns, and `SYLT_DEVICE` (`cpu` or `cuda`) sets the device of `demo_comparison.py`. `plot_comparison.py` draws the animation frames in one process per CPU core.
 
 ## Tests
 
